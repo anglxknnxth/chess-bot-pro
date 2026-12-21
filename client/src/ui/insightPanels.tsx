@@ -15,9 +15,11 @@ import { Card, Chip, Est, Empty, Meter, PieceIcon, Btn } from './kit';
 
 export function PracticalPanel() {
   const ins = useStore(insights);
-  const { fen } = useCurrent();
+  const { fen, turn } = useCurrent();
   const valid = ins.fen === fen;
   const p = valid ? ins.practical : null;
+  const me = turn === 'w' ? 'White' : 'Black';
+  const them = turn === 'w' ? 'Black' : 'White';
   return (
     <Card title="Practical line" badge={<span className="rounded-full bg-[#2c2045] px-2 py-px text-[10px] font-semibold normal-case tracking-normal text-[#c9a7ff]">Behavior, not eval</span>}>
       <div className="mb-2 flex flex-wrap gap-1">
@@ -25,7 +27,7 @@ export function PracticalPanel() {
       </div>
       {!p ? <Empty>{ins.practicalBusy ? 'Simulating the opponent…' : 'Starts once the best move is known.'}</Empty> : (
         <div className="text-[13px]">
-          <div className="text-ink-400">After your <b className="text-ink-100">{p.afterMove}</b>, a <b className="text-ink-100">{PROFILES.find((x) => x.id === ins.profile)?.name}</b> opponent likely plays:</div>
+          <div className="text-ink-400">After {me}'s <b className="text-ink-100">{p.afterMove}</b>, a <b className="text-ink-100">{PROFILES.find((x) => x.id === ins.profile)?.name}</b> {them} likely plays:</div>
           {p.predictions.length === 0 && <Empty>No replies: the game ends.</Empty>}
           {p.predictions.map((pr, i) => (
             <div key={pr.uci} className="mt-1 grid grid-cols-[52px_44px_1fr] items-center gap-2">
@@ -34,7 +36,7 @@ export function PracticalPanel() {
               <div><div className="h-1.5 overflow-hidden rounded-full bg-ink-800"><div className="h-full bg-[#9a6cff]" style={{ width: `${pr.prob * 100}%` }} /></div><div className="text-[11px] text-ink-500">{pr.why}</div></div>
             </div>
           ))}
-          {p.reply && <div className="mt-2 border-t border-ink-800 pt-2">If {p.predictions[0]?.san}, your best answer: <b>{p.reply.san}</b> <span className="font-mono text-ink-400">({formatScore(p.reply.score)})</span><div className="font-mono text-[11px] text-ink-500">{p.reply.line.join(' ')}</div></div>}
+          {p.reply && <div className="mt-2 border-t border-ink-800 pt-2">If {p.predictions[0]?.san}, {me}'s best answer: <b>{p.reply.san}</b> <span className="font-mono text-ink-400">({formatScore(p.reply.score)})</span><div className="font-mono text-[11px] text-ink-500">{p.reply.line.join(' ')}</div></div>}
           <div className="mt-1 text-[11px] text-ink-500">The objective best line is in the Best Move card. This panel only predicts behavior.</div>
         </div>
       )}

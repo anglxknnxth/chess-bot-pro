@@ -35,6 +35,8 @@ function apiError(err: unknown): { status: number; error: string } {
   if (err instanceof Anthropic.BadRequestError) return { status: 400, error: `Claude rejected the request: ${err.message}` };
   if (err instanceof Anthropic.APIError) return { status: 502, error: `Claude API error ${err.status ?? ''}: ${err.message}` };
   if (err instanceof Anthropic.APIConnectionError) return { status: 502, error: 'Could not reach the Claude API.' };
+  // Raised before any request is sent, e.g. when no credentials are set up.
+  if (err instanceof Anthropic.AnthropicError) return { status: 401, error: NEEDS_KEY };
   return { status: 500, error: err instanceof Error ? err.message : String(err) };
 }
 
@@ -42,7 +44,7 @@ const app = express();
 app.use(express.json({ limit: '15mb' }));
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, claude: !!getClient() });
+  res.json({ ok: true, keyInEnv: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) });
 });
 
 // ---------- screenshot -> FEN ----------
@@ -194,5 +196,5 @@ app.listen(PORT, (err?: Error) => {
     console.error(`API server could not start on port ${PORT}: ${err.message}`);
     process.exit(1);
   }
-  console.log(`Chess AI Pro API on http://localhost:${PORT} (Claude ${getClient() ? 'ready' : 'not configured'})`);
+  console.log(`Chess AI Pro API on http://localhost:${PORT} (Claude key in env: ${process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN ? 'yes' : 'no, using an ant auth profile if there is one'})`);
 });

@@ -67,6 +67,9 @@ cg-board square.ov-out { background: rgba(60, 140, 255, 0.3); }
 .cg-wrap.mini-board piece, .cg-wrap .piece-icon, .piece-icon.cg-wrap { position: static; }
 
 .eval-fill { transition: height 0.45s cubic-bezier(.25,.8,.25,1); }
-.scroll-thin { scrollbar-width: thin; scrollbar-color: #2f394b transparent; }
+/* No visible scrollbars anywhere; wheel, touchpad, keyboard and touch scrolling still work. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
+.scroll-thin { scrollbar-width: none; }
 @keyframes pulse-dot { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }
 .pulse-dot { animation: pulse-dot 1.2s ease-in-out infinite; }

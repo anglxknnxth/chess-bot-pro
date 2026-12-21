@@ -245,14 +245,15 @@ export function backRankWeak(board: Board, color: Color): boolean {
   const opp = other(color);
   const hasHeavy = board.pieces(opp).some((i) => ['r', 'q'].includes(board.sq[i]!.role));
   if (!hasHeavy) return false;
+  // Not a real concern yet while knights/bishops sit undeveloped on the home rank,
+  // or while one of our own rooks or queens still guards that rank.
+  const onHome = board.pieces(color).filter((i) => rankOf(i) === home).map((i) => board.sq[i]!.role);
+  if (onHome.some((r) => r === 'n' || r === 'b' || r === 'r' || r === 'q')) return false;
   for (let df = -1; df <= 1; df++) {
     const t = step(k, df, up);
     if (t < 0) continue;
     if (!board.sq[t] && !board.attackedBy(t, opp)) return false;
   }
-  for (const df of [-1, 1]) {
-    const t = step(k, df, 0);
-    if (t >= 0 && !board.sq[t] && !board.attackedBy(t, opp)) return false;
-  }
+  // Squares beside the king on the same rank are no escape: a check along the back rank covers them too.
   return true;
 }

@@ -44,13 +44,13 @@ export function ThreatRadar() {
           </div>
         ))}
         {threats?.zugzwang && <div className="text-warn">Zugzwang-like: any move makes {me}'s position worse than passing would.</div>}
-        {backRankWeak(board, turn) && <div className="text-bad">Back-rank weakness: your king has no escape square.</div>}
+        {backRankWeak(board, turn) && <div className="text-bad">Back-rank weakness: {me}'s king has no escape square.</div>}
         {backRankWeak(board, other(turn)) && <div className="text-good">Opponent's back rank is weak.</div>}
         {counter.length > 0 && <div><span className="text-info">Counterattack:</span> {counter.map((c) => c.san).join(', ')} keep the eval and create a threat.</div>}
       </div>
       <div className="mt-3 grid gap-3 border-t border-ink-800 pt-2 text-[12px] md:grid-cols-2">
         <div>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-bad">Your vulnerable pieces</div>
+          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-bad">{me}'s vulnerable pieces</div>
           {bad.length ? bad.slice(0, 5).map((v) => <div key={v.sq + v.kind}>{v.text}</div>) : <Empty>None hanging.</Empty>}
         </div>
         <div>

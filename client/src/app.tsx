@@ -64,17 +64,18 @@ export function App() {
   }, []);
   const showEngine = !(mode === 'play' && pl.active && !pl.hints);
   return (
-    <div className="flex min-h-full flex-col">
+    // Fits the window on large screens: top bar and status stay put, each column scrolls on its own (scrollbars hidden).
+    <div className="flex min-h-full flex-col lg:h-full lg:overflow-hidden">
       <TopBar />
       {showEngine && <div className="px-4 pt-3"><StatusStrip /></div>}
-      <main className="grid flex-1 gap-4 p-4 lg:grid-cols-[auto_1fr]">
-        <div className="flex flex-col gap-3">
+      <main className="grid flex-1 gap-4 p-4 lg:min-h-0 lg:grid-cols-[auto_1fr] lg:grid-rows-[minmax(0,1fr)]">
+        <div className="flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
           <BoardArea />
           {showEngine && <ThinkingIndicator />}
           {mode === 'analyze' && <EvalGraph />}
           {s.showDiagnostics && <Diagnostics />}
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
           {mode === 'analyze' && <AnalyzeColumn />}
           {mode === 'play' && (
             <div className="grid gap-3 xl:grid-cols-2">
@@ -90,7 +91,7 @@ export function App() {
       {toast && (
         <div className={`fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl px-4 py-2 text-[13px] shadow-xl ${toast.tone === 'good' ? 'bg-[#1d3a2a] text-good' : toast.tone === 'bad' ? 'bg-[#45201d] text-bad' : toast.tone === 'warn' ? 'bg-[#3a3220] text-warn' : 'bg-ink-800 text-ink-100'}`}>{toast.text}</div>
       )}
-      <footer className="px-4 pb-3 text-[11px] text-ink-500">Engine numbers come from Stockfish. Panels marked "Estimated" are rules of thumb. The Practical line predicts behavior, not evaluation. For study and review, not for use during rated games.</footer>
+      <footer className="shrink-0 px-4 pb-2 text-[11px] text-ink-500">Engine numbers come from Stockfish. Panels marked "Estimated" are rules of thumb. The Practical line predicts behavior, not evaluation. For study and review, not for use during rated games.</footer>
     </div>
   );
 }
