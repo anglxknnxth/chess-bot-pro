@@ -42,18 +42,19 @@ export function EvalGraph() {
   const lastKnown = pts.length - 1 - [...pts].reverse().findIndex((p) => p.s);
   const area = d && `${d}L${x(lastKnown)},${H / 2}L${x(firstKnown)},${H / 2}Z`;
   const cur = pts.findIndex((p) => p.id === g.current);
-  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  const indexAt = (e: React.MouseEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const fx = ((e.clientX - r.left) / r.width) * W;
     const i = Math.round(((fx - PAD) / (W - 2 * PAD)) * (pts.length - 1));
-    setHover(Math.max(0, Math.min(pts.length - 1, i)));
+    return Math.max(0, Math.min(pts.length - 1, i));
   };
+  const onMove = (e: React.MouseEvent<SVGSVGElement>) => setHover(indexAt(e));
   const hp = hover !== null ? pts[hover] : null;
   return (
     <Card title="Evaluation history" right="click to jump · White's view">
       {pts.length < 2 || known < 1 ? <Empty>Play or load moves. Each analyzed position adds a point.</Empty> : (
         <div className="relative">
-          <svg viewBox={`0 0 ${W} ${H}`} className="h-[110px] w-full cursor-pointer" preserveAspectRatio="none" onMouseMove={onMove} onMouseLeave={() => setHover(null)} onClick={() => hp && goto(hp.id)}>
+          <svg viewBox={`0 0 ${W} ${H}`} className="h-[110px] w-full cursor-pointer" preserveAspectRatio="none" onMouseMove={onMove} onMouseLeave={() => setHover(null)} onClick={(e) => goto(pts[indexAt(e)].id)}>
             <defs>
               <clipPath id="eg-top"><rect x="0" y="0" width={W} height={H / 2} /></clipPath>
               <clipPath id="eg-bot"><rect x="0" y={H / 2} width={W} height={H / 2} /></clipPath>

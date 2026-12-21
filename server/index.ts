@@ -1,5 +1,5 @@
 // Optional Claude layer for Chess AI Pro.
-//   POST /api/readBoard  { image: dataURL }  -> { fen, confidence, notes } or { unclear: true, reason }
+//   POST /api/readBoard  { image: dataURL }  -> { fen, confidence, notes, whiteAtBottom, turnKnown } or { unclear: true, reason }
 //   POST /api/coach      { report: string }  -> streamed plain-text explanation
 // Engine numbers always come from the browser's Stockfish; Claude only reads boards and explains reports.
 import 'dotenv/config';
@@ -99,7 +99,7 @@ app.post('/api/readBoard', async (req, res) => {
     });
     if (msg.stop_reason === 'refusal') return res.json({ unclear: true, reason: 'Claude declined to read this image.' });
     const text = msg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
-    let out: { unclear: boolean; reason: string; placement: string; sideToMove: string; confidence: string; notes: string };
+    let out: { unclear: boolean; reason: string; placement: string; sideToMove: string; whiteAtBottom: boolean; confidence: string; notes: string };
     try {
       out = JSON.parse(text);
     } catch {
@@ -118,9 +118,8 @@ app.post('/api/readBoard', async (req, res) => {
     } catch (e) {
       return res.json({ unclear: true, reason: `The position read from the image is not legal: ${(e as Error).message}` });
     }
-    const notes = [out.notes, out.sideToMove === 'unknown' ? 'Side to move was not visible; White to move was assumed.' : '', 'Castling rights are guessed from the king and rook squares.']
-      .filter(Boolean).join(' ');
-    res.json({ fen, confidence: out.confidence, notes });
+    const notes = [out.notes, 'Castling rights are guessed from the king and rook squares.'].filter(Boolean).join(' ');
+    res.json({ fen, confidence: out.confidence, notes, whiteAtBottom: out.whiteAtBottom !== false, turnKnown: out.sideToMove !== 'unknown' });
   } catch (err) {
     const e = apiError(err);
     res.status(e.status).json({ error: e.error });

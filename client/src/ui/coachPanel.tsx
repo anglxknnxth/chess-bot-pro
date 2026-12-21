@@ -11,7 +11,7 @@ import { positional } from '../analysis/positional';
 import { kingDanger } from '../analysis/kingDanger';
 import { vulnerabilities } from '../analysis/hanging';
 import { pathTo } from '../game/tree';
-import { useCurrent, useLive, useCandidates } from './hooks';
+import { useCurrent, useLive, useCandidates, useOpponentTurn } from './hooks';
 import { Card, Btn, Empty } from './kit';
 
 export function CoachPanel() {
@@ -19,6 +19,7 @@ export function CoachPanel() {
   const lv = useLive();
   const cands = useCandidates();
   const ins = useStore(insights);
+  const opp = useOpponentTurn();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -32,6 +33,7 @@ export function CoachPanel() {
     const lines = [
       `FEN: ${fen}`,
       `Side to move: ${turn === 'w' ? 'White' : 'Black'}`,
+      `The user plays ${opp.bottomName} (bottom of the board).${opp.active ? ` It is the opponent's turn: explain ${opp.topName}'s most likely best move and ${opp.bottomName}'s best reply (the second move of each PV).` : ''}`,
       `Moves so far: ${path.slice(1).map((id) => tree.nodes[id].san).join(' ') || '(none)'}`,
       opening ? `Opening: ${opening.eco} ${opening.name}${opening.inBook ? ' (in theory)' : ' (out of book)'}` : '',
       `ENGINE (Stockfish ${lv.snap?.depth ? `depth ${lv.snap.depth}` : ''}, scores from White's view):`,

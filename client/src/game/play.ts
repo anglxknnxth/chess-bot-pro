@@ -35,6 +35,7 @@ export function startGame(opts: { userColor: 'w' | 'b'; profile: Profile; level:
   const fen = opts.fromCurrent ? currentNode().fen : undefined;
   newGameFrom(fen, { White: opts.userColor === 'w' ? 'You' : `Bot (${opts.profile}, L${opts.level})`, Black: opts.userColor === 'b' ? 'You' : `Bot (${opts.profile}, L${opts.level})` });
   setMode('play');
+  game.set({ orientation: opts.userColor === 'w' ? 'white' : 'black' });
   const ms = opts.tc?.initialMs ?? 0;
   play.set({ ...opts, active: true, result: '', clocks: { w: ms, b: ms }, botThinking: false });
   lastTick = Date.now();

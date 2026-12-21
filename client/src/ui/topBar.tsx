@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
 import { poolInfo, retryEngines } from '../engine/pool';
-import { game, loadFen, loadPgnText, setMode, toast, type Mode } from '../game/state';
+import { game, loadFen, loadPgnText, setMode, toast, switchedTurnFen, type Mode } from '../game/state';
 import { toPgn } from '../game/tree';
 import { play, stopGame } from '../game/play';
 import { Btn, Modal } from './kit';
@@ -117,13 +117,18 @@ function ImageModal({ onClose }: { onClose: () => void }) {
         setMsg(`The image is not clear enough: ${out.reason}. Please upload a clearer, straight-on screenshot of the whole board.`);
         return;
       }
-      const e = loadFen(out.fen);
+      // Match the screenshot's rotation. If the turn was not visible, assume the side at the bottom is to move.
+      const orientation = out.whiteAtBottom === false ? 'black' : 'white';
+      game.set({ orientation });
+      let fen: string = out.fen;
+      if (out.turnKnown === false && fen.split(' ')[1] !== (orientation === 'white' ? 'w' : 'b')) fen = switchedTurnFen(fen) ?? fen;
+      const e = loadFen(fen);
       if (e) {
         setMsg(`Read a position, but it is not legal (${e}). Fix it in the board editor.`);
         game.set({ setupOpen: true });
         return;
       }
-      toast(`Board read (${out.confidence} confidence). Check it before trusting the analysis.`, 'warn');
+      toast(`Board read (${out.confidence} confidence)${out.turnKnown === false ? ', side to move guessed as the bottom side' : ''}. Check it before trusting the analysis.`, 'warn');
       game.set({ setupOpen: true });
       onClose();
     } catch (e) {

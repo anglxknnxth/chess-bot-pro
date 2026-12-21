@@ -23,13 +23,14 @@ export interface BoardProps {
   resync?: number;
 }
 
+/** Shapes name a brush by its property name here (chessground looks up drawable.brushes[shape.brush]). */
 export const BRUSHES = {
-  best: { key: 'bst', color: '#15a24a', opacity: 0.85, lineWidth: 13 },
-  second: { key: 'snd', color: '#2f7dff', opacity: 0.7, lineWidth: 10 },
-  third: { key: 'thd', color: '#8c8c8c', opacity: 0.6, lineWidth: 8 },
-  threat: { key: 'thr', color: '#e8352a', opacity: 0.75, lineWidth: 9 },
-  pending: { key: 'pnd', color: '#f0b400', opacity: 0.85, lineWidth: 11 },
-  predict: { key: 'prd', color: '#c45cff', opacity: 0.6, lineWidth: 8 },
+  bst: { key: 'bst', color: '#15a24a', opacity: 0.85, lineWidth: 13 },
+  snd: { key: 'snd', color: '#2f7dff', opacity: 0.7, lineWidth: 10 },
+  thd: { key: 'thd', color: '#8c8c8c', opacity: 0.6, lineWidth: 8 },
+  thr: { key: 'thr', color: '#e8352a', opacity: 0.75, lineWidth: 9 },
+  pnd: { key: 'pnd', color: '#f0b400', opacity: 0.85, lineWidth: 11 },
+  prd: { key: 'prd', color: '#c45cff', opacity: 0.6, lineWidth: 8 },
 };
 
 function destsOf(fen: string): Map<Key, Key[]> {
@@ -108,6 +109,8 @@ export function Board(p: BoardProps) {
     api.current?.setAutoShapes(p.shapes ?? []);
   }, [p.shapes]);
 
+  const freshBounds = () => api.current?.state.dom.bounds.clear();
+
   const choose = (role: 'q' | 'r' | 'b' | 'n') => {
     if (!promo) return;
     setPromo(null);
@@ -116,7 +119,8 @@ export function Board(p: BoardProps) {
 
   return (
     <div className="relative aspect-square w-full select-none">
-      <div ref={el} className="h-full w-full overflow-hidden rounded-md" />
+      {/* Chessground caches the board position; the layout shifts between modes, so refresh it before each press. */}
+      <div ref={el} className="h-full w-full overflow-hidden rounded-md" onMouseDownCapture={freshBounds} onTouchStartCapture={freshBounds} />
       {promo && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/50" onMouseDown={() => { setPromo(null); api.current?.set({ fen: fenRef.current }); }}>
           <div className="flex gap-2 rounded-xl bg-ink-900 p-3 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>

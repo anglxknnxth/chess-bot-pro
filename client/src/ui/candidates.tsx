@@ -7,7 +7,7 @@ import { changeMultipv } from '../engine/controller';
 import { formatScore } from '../engine/score';
 import { whyWorse, type Candidate } from '../analysis/report';
 import { numberedLine } from '../analysis/notation';
-import { useLive, useCandidates } from './hooks';
+import { useLive, useCandidates, useOpponentTurn } from './hooks';
 import { Card, Chip, Btn, EngineBadge, Empty } from './kit';
 import { RISK_TONE } from './bestMoveCard';
 import { tryMove } from '../game/state';
@@ -18,6 +18,7 @@ const LABEL_TONE: Record<string, 'good' | 'info' | 'muted' | 'warn' | 'bad'> = {
 
 export function Candidates() {
   const s = useStore(settings);
+  const opp = useOpponentTurn();
   const lv = useLive();
   const cands = useCandidates();
   const [open, setOpen] = useState<number | null>(null);
@@ -29,7 +30,7 @@ export function Candidates() {
   const toggleCmp = (u: string) => setCmp((c) => (c.includes(u) ? c.filter((x) => x !== u) : [...c, u].slice(-2)));
   const a = cands.find((c) => c.uci === cmp[0]), b = cands.find((c) => c.uci === cmp[1]);
   return (
-    <Card title={`Top ${s.multipv} engine moves`} badge={<EngineBadge />} right={
+    <Card title={opp.active ? `${opp.topName}'s top ${s.multipv} moves (opponent)` : `Top ${s.multipv} engine moves`} badge={<EngineBadge />} right={
       <span className="flex gap-1">{([3, 5, 10] as const).map((n) => <Btn key={n} active={s.multipv === n} onClick={() => setN(n)} className="!px-2 !py-1">{n}</Btn>)}</span>
     }>
       {!cands.length && <Empty>{lv.status === 'gameover' ? 'Game over.' : 'Waiting for the engine…'}</Empty>}

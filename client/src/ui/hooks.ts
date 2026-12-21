@@ -5,6 +5,8 @@ import { game } from '../game/state';
 import { live } from '../engine/controller';
 import { buildCandidates, type Candidate } from '../analysis/report';
 import { Board } from '../analysis/board';
+import { settings } from '../lib/settings';
+import { play } from '../game/play';
 
 export function useCurrent() {
   const tree = useStore(game, (s) => s.tree);
@@ -26,4 +28,20 @@ export function useCandidates(): Candidate[] {
   const { snap } = useLive();
   const key = snap ? `${snap.fen}|${snap.depth}|${snap.lines.map((l) => l.pv.slice(0, 5).join(' ') + ':' + (l.score.cp ?? 'm' + l.score.mate)).join('|')}` : '';
   return useMemo(() => (snap ? buildCandidates(snap.fen, snap.lines) : []), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+const NAME = { w: 'White', b: 'Black' } as const;
+
+/**
+ * "Best move for the side at the bottom": true when that setting is on, we are not in a live game,
+ * and the side at the TOP is to move. Then the panels show the opponent's best move and your reply.
+ */
+export function useOpponentTurn() {
+  const on = useStore(settings, (s) => s.bestForBottom);
+  const orientation = useStore(game, (s) => s.orientation);
+  const inGame = useStore(play, (p) => p.active);
+  const { turn } = useCurrent();
+  const bottom: 'w' | 'b' = orientation === 'white' ? 'w' : 'b';
+  const top: 'w' | 'b' = bottom === 'w' ? 'b' : 'w';
+  return { active: on && !inGame && turn !== bottom, bottom, top, bottomName: NAME[bottom], topName: NAME[top] };
 }

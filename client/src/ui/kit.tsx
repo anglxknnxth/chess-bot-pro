@@ -1,5 +1,5 @@
 // Small shared UI pieces.
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 
 export function Card({ title, right, children, className = '', badge }: { title: ReactNode; right?: ReactNode; children: ReactNode; className?: string; badge?: ReactNode }) {
   return (
@@ -67,12 +67,29 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   );
 }
 
+/** Chessground styles pieces as <piece> elements. React warns about unknown tags, so the element is made by hand. */
+function CgPiece({ cls, css = '' }: { cls: string; css?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const host = ref.current;
+    if (!host) return;
+    let el = host.firstElementChild as HTMLElement | null;
+    if (!el) {
+      el = document.createElement('piece');
+      host.appendChild(el);
+    }
+    el.className = cls;
+    el.style.cssText = css;
+  }, [cls, css]);
+  return <span ref={ref} style={{ display: 'contents' }} />;
+}
+
 const ROLE = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' } as const;
 
 export function PieceIcon({ role, color, size = 18 }: { role: keyof typeof ROLE; color: 'w' | 'b'; size?: number }) {
   return (
     <span className="cg-wrap inline-block align-middle" style={{ width: size, height: size }}>
-      <piece className={`${ROLE[role]} ${color === 'w' ? 'white' : 'black'}`} style={{ position: 'static', display: 'block', width: size, height: size }} />
+      <CgPiece cls={`${ROLE[role]} ${color === 'w' ? 'white' : 'black'}`} css={`position:static;display:block;width:${size}px;height:${size}px`} />
     </span>
   );
 }
@@ -95,7 +112,7 @@ export function MiniBoard({ fen, flip, size = 140 }: { fen: string; flip?: boole
   return (
     <div className="cg-wrap mini-board" style={{ width: size, height: size }}>
       {ordered.map((c, i) => (
-        <div key={i} className={c.cls}>{c.piece && <piece className={c.piece} />}</div>
+        <div key={i} className={c.cls}>{c.piece && <CgPiece cls={c.piece} />}</div>
       ))}
     </div>
   );

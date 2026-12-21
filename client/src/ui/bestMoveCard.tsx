@@ -9,8 +9,10 @@ import { safestContinuation, mostAggressive, practicallyEqual, type Risk } from 
 import { uciLineToSan, numberedLine } from '../analysis/notation';
 import { trapsFor } from '../analysis/openings';
 import { pathTo } from '../game/tree';
-import { useCurrent, useLive, useCandidates } from './hooks';
-import { Card, Chip, EngineBadge, Est, Empty } from './kit';
+import { useCurrent, useLive, useCandidates, useOpponentTurn } from './hooks';
+import { switchedTurnFen, switchTurn, toast } from '../game/state';
+import type { Candidate } from '../analysis/report';
+import { Card, Chip, EngineBadge, Est, Empty, Btn } from './kit';
 
 export const RISK_TONE: Record<Risk, 'good' | 'info' | 'warn' | 'bad'> = { Safe: 'good', Moderate: 'info', Aggressive: 'warn', 'High risk': 'bad' };
 
@@ -19,9 +21,11 @@ export function BestMoveCard() {
   const { tree, node, fen } = useCurrent();
   const cands = useCandidates();
   const ins = useStore(insights);
+  const opp = useOpponentTurn();
   if (lv.status === 'gameover') return <Card title="Best next move"><div className="text-lg font-semibold">{lv.gameOver}</div></Card>;
   const best = cands[0];
   if (!best) return <Card title="Best next move" badge={<EngineBadge />}><Empty>Engine is looking at this position…</Empty></Card>;
+  if (opp.active) return <OpponentTurnCard best={best} cands={cands} fen={fen} depth={best.depth} level={confidence(lv.snap).level} opp={opp} />;
   const conf = confidence(lv.snap);
   const equal = practicallyEqual(cands);
   const safest = safestContinuation(cands);
@@ -95,6 +99,45 @@ export function BestMoveCard() {
         <div>
           <div className="text-bad">Avoid</div>
           {avoid.length ? <ul className="list-disc pl-4">{avoid.slice(0, 4).map((a) => <li key={a}>{a}</li>)}</ul> : <Empty>No traps or poisoned captures found.</Empty>}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/** The side at the TOP is to move: show what they will likely play and the bottom side's best reply. */
+function OpponentTurnCard({ best, cands, fen, depth, level, opp }: { best: Candidate; cands: Candidate[]; fen: string; depth: number; level: string; opp: ReturnType<typeof useOpponentTurn> }) {
+  const canSwitch = switchedTurnFen(fen) !== null;
+  return (
+    <Card title={`${opp.topName} to move (opponent)`} badge={<EngineBadge />} right={`depth ${depth} · ${level}`} className="border-[#5a2c2c] bg-gradient-to-br from-[#241515] to-ink-900">
+      <div className="grid gap-4 md:grid-cols-[190px_1fr_1fr]">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-bad">Their best move</div>
+          <div className="text-[34px] font-bold leading-none">{best.san}</div>
+          <div className="mt-1 font-mono text-[12px] text-ink-400">UCI {best.uci} · {best.piece} {best.from} → {best.to}</div>
+          <div className="mt-2 text-[13px]"><b>{formatScore(best.score)}</b> <span className="text-ink-400">{verdict(best.score)}</span></div>
+        </div>
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-good">Your best reply ({opp.bottomName})</div>
+          {best.reply ? (
+            <div className="text-[13px]">
+              <div className="text-[28px] font-bold leading-none text-white">{best.reply}</div>
+              <div className="mt-1 text-ink-300">If they play {best.san}, the engine answers with {best.reply}{best.followUp ? `, then they likely continue ${best.followUp}` : ''}.</div>
+              <div className="mt-1 font-mono text-[11px] text-ink-500">PV: {numberedLine(fen, best.pv.slice(0, 8))}</div>
+            </div>
+          ) : <Empty>No reply: the game ends after their move.</Empty>}
+        </div>
+        <div className="text-[13px]">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-400">Their other options</div>
+          <ul className="mt-1 space-y-0.5">
+            {cands.slice(1, 4).map((c) => <li key={c.uci}><b>{c.san}</b> <span className="font-mono text-ink-400">{formatScore(c.score)}</span>{c.reply && <span className="text-ink-500"> → your reply {c.reply}</span>}</li>)}
+          </ul>
+          <div className="mt-3 border-t border-ink-800 pt-2">
+            <div className="mb-1 text-ink-400">Is it really {opp.bottomName}'s turn?</div>
+            {canSwitch
+              ? <Btn onClick={() => { if (switchTurn()) toast(`Now analyzing with ${opp.bottomName} to move`, 'info'); }} title="Starts a new analysis from this position with the turn switched">Switch turn: {opp.bottomName} to move</Btn>
+              : <span className="text-[12px] text-ink-500">Can't switch: {opp.topName}'s king is in check.</span>}
+          </div>
         </div>
       </div>
     </Card>

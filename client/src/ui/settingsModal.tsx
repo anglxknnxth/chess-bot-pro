@@ -68,7 +68,14 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           <Row label="Lichess token" hint="Only if the explorer asks for one">
             <input type="password" value={s.explorerToken} onChange={(e) => settings.set({ explorerToken: e.target.value.trim() })} className="w-44 rounded-md border border-ink-700 bg-ink-950 px-2 py-1 text-[12px]" placeholder="lip_…" />
           </Row>
+          <div className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-ink-400">Board</div>
           <Row label="Board coordinates"><Btn active={s.coordinates} onClick={() => settings.set({ coordinates: !s.coordinates })}>{s.coordinates ? 'On' : 'Off'}</Btn></Row>
+          <Row label="Rotate board (Black at the bottom)" hint="Saved as the default. The Flip button still flips for now.">
+            <input type="checkbox" className="h-4 w-4 accent-[#15a24a]" checked={s.blackBottom} onChange={(e) => settings.set({ blackBottom: e.target.checked })} />
+          </Row>
+          <Row label="Best move for the side at the bottom" hint="When the top side is to move, shows their best move and your best reply.">
+            <input type="checkbox" className="h-4 w-4 accent-[#15a24a]" checked={s.bestForBottom} onChange={(e) => settings.set({ bestForBottom: e.target.checked })} />
+          </Row>
         </div>
       </div>
     </Modal>

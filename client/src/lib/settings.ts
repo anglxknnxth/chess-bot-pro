@@ -31,6 +31,10 @@ export interface Settings {
   explorerToken: string;
   useOnline: boolean;
   coordinates: boolean;
+  /** Default board rotation: Black at the bottom. */
+  blackBottom: boolean;
+  /** Recommend moves for the side at the bottom; when the top side is to move, show their best move and your reply. */
+  bestForBottom: boolean;
 }
 
 export const defaultSettings: Settings = {
@@ -53,6 +57,8 @@ export const defaultSettings: Settings = {
   explorerToken: '',
   useOnline: true,
   coordinates: true,
+  blackBottom: false,
+  bestForBottom: true,
 };
 
 export const settings = createStore<Settings>(defaultSettings);

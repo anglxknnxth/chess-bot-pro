@@ -78,6 +78,38 @@ export const toEnd = () => {
   const line = mainlineFrom(s.tree, s.current);
   goto(line[line.length - 1]);
 };
+/** The default rotation from Settings. */
+export const defaultOrientation = (): 'white' | 'black' => (settings.get().blackBottom ? 'black' : 'white');
+
+/** The color at the bottom of the board. */
+export const bottomColor = (orientation = game.get().orientation): 'w' | 'b' => (orientation === 'white' ? 'w' : 'b');
+
+/** The same position with the other side to move, or null if that would be illegal. En passant is cleared. */
+export function switchedTurnFen(fen: string): string | null {
+  const f = fen.split(' ');
+  f[1] = f[1] === 'w' ? 'b' : 'w';
+  f[3] = '-';
+  const out = f.join(' ');
+  try {
+    const c = new Chess(out);
+    // The side now not to move must not be in check.
+    const back = out.split(' ');
+    back[1] = back[1] === 'w' ? 'b' : 'w';
+    if (new Chess(back.join(' ')).inCheck()) return null;
+    return c.fen();
+  } catch {
+    return null;
+  }
+}
+
+/** Analyze the current position as if the other side were to move (starts a new analysis from it). */
+export function switchTurn(): boolean {
+  const f = switchedTurnFen(currentNode().fen);
+  if (!f) return false;
+  newGameFrom(f);
+  return true;
+}
+
 export const flip = () => game.set({ orientation: game.get().orientation === 'white' ? 'black' : 'white' });
 
 /** Commit a move into the tree (no checks). */

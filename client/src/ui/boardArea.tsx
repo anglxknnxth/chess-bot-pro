@@ -16,7 +16,7 @@ import { type GameNode } from '../game/tree';
 import { Board } from './board';
 import { EvalBar } from './evalBar';
 import { Btn, PieceIcon } from './kit';
-import { useCurrent, useLive, useCandidates } from './hooks';
+import { useCurrent, useLive, useCandidates, useOpponentTurn } from './hooks';
 import { toast } from '../game/state';
 
 export function BoardArea() {
@@ -27,19 +27,27 @@ export function BoardArea() {
   const lv = useLive();
   const cands = useCandidates();
   const { node, board, fen, turn } = useCurrent();
+  const opp = useOpponentTurn();
   const hideEngine = g.mode === 'play' && pl.active && !pl.hints;
 
   const shapes = useMemo<DrawShape[]>(() => {
     const out: DrawShape[] = [];
     if (g.pending) out.push({ orig: g.pending.uci.slice(0, 2) as Key, dest: g.pending.uci.slice(2, 4) as Key, brush: 'pnd' });
     if (hideEngine || g.pending) return out;
+    // Top side to move with "best move for the bottom side" on: their best move in red, your reply in green.
+    if (opp.active) {
+      const line = lv.snap?.lines[0]?.pv;
+      if (line?.[0]) out.push({ orig: line[0].slice(0, 2) as Key, dest: line[0].slice(2, 4) as Key, brush: 'thr' });
+      if (line?.[1]) out.push({ orig: line[1].slice(0, 2) as Key, dest: line[1].slice(2, 4) as Key, brush: 'bst' });
+      return out;
+    }
     const brushes = ['bst', 'snd', 'thd'];
     cands.slice(0, s.arrows).forEach((c, i) => out.push({ orig: c.from as Key, dest: c.to as Key, brush: brushes[Math.min(i, 2)] }));
     if (s.showThreatArrows && ins.fen === fen && ins.threats) {
       for (const t of ins.threats.threats.slice(0, 2)) out.push({ orig: t.uci.slice(0, 2) as Key, dest: t.uci.slice(2, 4) as Key, brush: 'thr' });
     }
     return out;
-  }, [cands, s.arrows, s.showThreatArrows, ins.threats, ins.fen, fen, g.pending, hideEngine]);
+  }, [cands, s.arrows, s.showThreatArrows, ins.threats, ins.fen, fen, g.pending, hideEngine, opp.active, lv.snap]);
 
   const highlights = useMemo(() => {
     const m = new Map<string, string>();
