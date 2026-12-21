@@ -60,7 +60,7 @@ export async function reviewGame(rootFen: string, moves: ReviewInput[], depth: n
     if (signal?.aborted) return null;
     const chess = new Chess(fens[i]);
     if (chess.isGameOver()) snaps.push(null);
-    else snaps.push(await analyzeFen(fens[i], 2, depth, signal));
+    else snaps.push(await analyzeFen(fens[i], 2, depth, signal, 5));
     onProgress(i + 1, fens.length);
   }
   if (signal?.aborted) return null;

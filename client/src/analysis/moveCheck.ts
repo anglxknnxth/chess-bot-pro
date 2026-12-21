@@ -26,15 +26,36 @@ export interface MoveCheck extends Classified {
   tags: Tactic[];
 }
 
-export async function analyzeFen(fen: string, multipv: number, depth: number, signal?: AbortSignal): Promise<Snapshot> {
+const inflight = new Map<string, { promise: Promise<Snapshot>; cancel: () => void; users: number }>();
+
+/**
+ * Helper-engine analysis with cache and in-flight sharing: the same position asked twice
+ * shares one search. `priority`: move check 50, threats 40, practical 30, poisoned 20, ponder 10, review 5.
+ */
+export async function analyzeFen(fen: string, multipv: number, depth: number, signal?: AbortSignal, priority = 30): Promise<Snapshot> {
   const hit = cached(fen, multipv);
   if (hit && hit.depth >= depth) return hit;
-  const job = helperEngine().search({ fen, multipv, depth });
-  const abort = () => job.cancel();
-  signal?.addEventListener('abort', abort);
-  const snap = await job.promise;
+  const k = `${fen}|${multipv}|${depth}`;
+  let entry = inflight.get(k);
+  if (!entry) {
+    const job = helperEngine().search({ fen, multipv, depth, priority });
+    const promise = job.promise.then((snap) => {
+      inflight.delete(k);
+      if (!snap.cancelled) remember(snap, multipv);
+      return snap;
+    });
+    entry = { promise, cancel: () => job.cancel(), users: 0 };
+    inflight.set(k, entry);
+  }
+  const e = entry;
+  e.users++;
+  const abort = () => {
+    e.users--;
+    if (e.users <= 0) e.cancel();
+  };
+  signal?.addEventListener('abort', abort, { once: true });
+  const snap = await e.promise;
   signal?.removeEventListener('abort', abort);
-  if (!snap.cancelled) remember(snap, multipv);
   return snap;
 }
 
@@ -55,7 +76,7 @@ export async function checkMove(game: Chess, uci: string, opts: { depth: number;
   const beforeBoard = new Board(fen);
   const beforeSnap = opts.live && opts.live.fen === fen && opts.live.depth >= Math.min(opts.depth, 12) && opts.live.lines.length >= 1
     ? opts.live
-    : await analyzeFen(fen, 3, opts.depth, opts.signal);
+    : await analyzeFen(fen, 3, opts.depth, opts.signal, 50);
   if (opts.signal?.aborted || !beforeSnap.lines.length) return null;
   const bestLine = beforeSnap.lines[0];
   const best = bestLine.score;
@@ -81,7 +102,7 @@ export async function checkMove(game: Chess, uci: string, opts: { depth: number;
       afterScore = same.score;
       refutationUci = same.pv.slice(1);
     } else {
-      const snap = await analyzeFen(afterFen, 1, Math.max(8, opts.depth - 1), opts.signal);
+      const snap = await analyzeFen(afterFen, 1, Math.max(8, opts.depth - 1), opts.signal, 50);
       if (opts.signal?.aborted || !snap.lines.length) return null;
       afterScore = snap.lines[0].score;
       refutationUci = snap.lines[0].pv;

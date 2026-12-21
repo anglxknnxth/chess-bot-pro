@@ -12,6 +12,9 @@ export interface PoolInfo {
   build: string;
   isolated: boolean;
   note: string;
+  liveInitMs: number;
+  helperInitMs: number;
+  restarts: number;
 }
 
 export const poolInfo = createStore<PoolInfo>({
@@ -22,7 +25,31 @@ export const poolInfo = createStore<PoolInfo>({
   build: '',
   isolated: typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated,
   note: '',
+  liveInitMs: 0,
+  helperInitMs: 0,
+  restarts: 0,
 });
+
+let crashes = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Worker crashed or failed to load: rebuild with backoff (1 s, 3 s, 9 s), then give up. */
+function scheduleRecovery() {
+  if (retryTimer || crashes >= 3) return;
+  const wait = 1000 * 3 ** crashes;
+  crashes++;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    poolInfo.set({ restarts: poolInfo.get().restarts + 1 });
+    buildEngines();
+  }, wait);
+}
+
+/** Manual retry from the UI. */
+export function retryEngines() {
+  crashes = 0;
+  buildEngines();
+}
 
 let live: Engine | null = null;
 let helper: Engine | null = null;
@@ -66,11 +93,14 @@ export function buildEngines() {
   poolInfo.set({ live: 'loading', helper: 'loading', build: file.replace('.js', ''), note, error: '' });
   live.onState((st) => {
     if (gen !== generation) return;
-    poolInfo.set({ live: st, name: live?.name ?? '', error: st === 'error' ? live?.error ?? '' : '' });
+    poolInfo.set({ live: st, name: live?.name ?? '', error: st === 'error' ? live?.error ?? '' : '', liveInitMs: live?.initMs ?? 0 });
+    if (st === 'ready') crashes = 0;
+    if (st === 'error') scheduleRecovery();
   });
   helper.onState((st) => {
     if (gen !== generation) return;
-    poolInfo.set({ helper: st });
+    poolInfo.set({ helper: st, helperInitMs: helper?.initMs ?? 0 });
+    if (st === 'error') scheduleRecovery();
   });
   for (const cb of listeners) cb();
 }

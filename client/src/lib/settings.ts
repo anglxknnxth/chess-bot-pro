@@ -1,15 +1,26 @@
 // User settings, saved in IndexedDB.
 import { get, set } from 'idb-keyval';
 import { createStore } from './store';
+import { detectHardware } from '../engine/hardware';
+
+export const hardware = detectHardware();
 
 export type EngineFlavor = 'lite' | 'full';
+export type ThinkProfile = 'quick' | 'balanced' | 'deep' | 'maximum';
 
 export interface Settings {
   engine: EngineFlavor;
+  /** Threads and hash follow the detected hardware unless turned off. */
+  hwAuto: boolean;
+  profile: ThinkProfile;
+  /** Seconds per position for the Maximum profile. */
+  maxSeconds: number;
+  ponder: boolean;
+  showDiagnostics: boolean;
   threads: number;
   hash: number;
   multipv: 3 | 5 | 10;
-  /** Live analysis stops at this depth (0 = keep going until the board changes). */
+  /** Depth cap for live analysis (0 = no cap). */
   liveDepth: number;
   helperDepth: number;
   reviewDepth: number;
@@ -24,10 +35,15 @@ export interface Settings {
 
 export const defaultSettings: Settings = {
   engine: 'lite',
-  threads: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)),
-  hash: 64,
+  hwAuto: true,
+  profile: 'balanced',
+  maxSeconds: 30,
+  ponder: true,
+  showDiagnostics: false,
+  threads: hardware.threads,
+  hash: hardware.hash,
   multipv: 5,
-  liveDepth: 24,
+  liveDepth: 0,
   helperDepth: 14,
   reviewDepth: 14,
   confirmMoves: true,
@@ -45,5 +61,6 @@ const KEY = 'chessbot.settings';
 export async function loadSettings() {
   const saved = (await get(KEY).catch(() => null)) as Partial<Settings> | null;
   if (saved) settings.set({ ...defaultSettings, ...saved });
+  if (settings.get().hwAuto) settings.set({ threads: hardware.threads, hash: hardware.hash });
   settings.subscribe(() => void set(KEY, settings.get()).catch(() => {}));
 }

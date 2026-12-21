@@ -45,7 +45,7 @@ export async function findThreats(fen: string, current: Score, depth: number, si
   if (!nf) return { fen, threats: [], zugzwang: false, skipped: 'You are in check: answer the check first.' };
   const mover = fen.split(' ')[1] as Side;
   const opp: Side = mover === 'w' ? 'b' : 'w';
-  const snap = await analyzeFen(nf, 3, depth, signal);
+  const snap = await analyzeFen(nf, 3, depth, signal, 40);
   if (signal?.aborted || !snap.lines.length) return { fen, threats: [], zugzwang: false };
   const nowForOpp = asCp(forSide(current, opp), 3000);
   const board = new Board(nf);
@@ -89,7 +89,7 @@ export async function findPoisoned(fen: string, best: Score, topMoves: string[],
   }).slice(0, 6);
   if (!tempting.length) return [];
   const ucis = tempting.map((m) => m.from + m.to + (m.promotion ?? ''));
-  const job = helperEngine().search({ fen, multipv: ucis.length, depth: Math.min(depth, 12), searchmoves: ucis });
+  const job = helperEngine().search({ fen, multipv: ucis.length, depth: Math.min(depth, 12), searchmoves: ucis, priority: 20 });
   const abort = () => job.cancel();
   signal?.addEventListener('abort', abort);
   const snap = await job.promise;
