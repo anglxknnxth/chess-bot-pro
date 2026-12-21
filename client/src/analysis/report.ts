@@ -36,33 +36,64 @@ export interface Candidate {
   forcing: number;
 }
 
-export function buildCandidates(fen: string, lines: PvLine[]): Candidate[] {
-  if (!lines.length) return [];
-  const chess = new Chess(fen);
-  const mover = chess.turn() as Side;
-  const board = new Board(fen);
-  const before = positional(board);
-  const kdBefore = kingDanger(board, mover, fen).score;
-  const bestLine = lines[0];
-  const bestWin = winPercent(bestLine.score, mover);
-  const bestCp = asCp(forSide(bestLine.score, mover), 3000);
-  const secondWin = lines[1] ? winPercent(lines[1].score, mover) : 0;
-  const out: Candidate[] = [];
-  lines.forEach((l, idx) => {
-    const uci = l.pv[0];
-    if (!uci) return;
-    const san = uciLineToSan(fen, l.pv.slice(0, 10));
-    if (!san.length) return;
+/** Work that depends only on the position and the line's moves, not on the score. Cached per line. */
+interface LineWork {
+  san: string[];
+  piece: string;
+  tactics: Tactic[];
+  tactical: string[];
+  positional: string[];
+  replyTactic?: string;
+  forcing: number;
+  sacrifice: boolean;
+  kdAfter: number;
+  looseAfter: number;
+}
+
+interface PosWork { mover: Side; board: Board; before: ReturnType<typeof positional>; kdBefore: number; legal: Set<string> }
+
+// Small LRU caches: engine updates arrive ~10x a second with mostly the same lines,
+// so each line's tactics / positional / king-danger work is done once, not on every update.
+const lineCache = new Map<string, LineWork>();
+const posCache = new Map<string, PosWork>();
+const LINE_LIMIT = 400;
+const POS_LIMIT = 40;
+
+function lru<K, V>(m: Map<K, V>, k: K, limit: number, make: () => V): V {
+  const hit = m.get(k);
+  if (hit !== undefined) {
+    m.delete(k);
+    m.set(k, hit);
+    return hit;
+  }
+  const v = make();
+  m.set(k, v);
+  while (m.size > limit) m.delete(m.keys().next().value as K);
+  return v;
+}
+
+function posWork(fen: string): PosWork {
+  return lru(posCache, fen, POS_LIMIT, () => {
+    const chess = new Chess(fen);
+    const mover = chess.turn() as Side;
+    const board = new Board(fen);
+    const legal = new Set(chess.moves({ verbose: true }).map((m) => m.from + m.to + (m.promotion ?? '')));
+    return { mover, board, before: positional(board), kdBefore: kingDanger(board, mover, fen).score, legal };
+  });
+}
+
+function lineWork(fen: string, pv: string[], pw: PosWork): LineWork | null {
+  const uci = pv[0];
+  // Accuracy protection: never show a line whose first move is not legal here.
+  if (!uci || !pw.legal.has(uci)) return null;
+  return lru(lineCache, fen + '|' + pv.slice(0, 10).join(' '), LINE_LIMIT, () => {
+    const { mover, board, before, kdBefore } = pw;
+    const san = uciLineToSan(fen, pv.slice(0, 10));
     const piece = board.sq[sqIndex(uci.slice(0, 2))];
-    const win = winPercent(l.score, mover);
-    const gapWin = Math.max(0, bestWin - win);
-    const gapCp = Math.max(0, bestCp - asCp(forSide(l.score, mover), 3000));
-    const tactics = tagLine(fen, l.pv, 5);
+    const tactics = tagLine(fen, pv, 5);
     const mine = tactics.filter((t) => t.side === mover);
     const theirs = tactics.filter((t) => t.side !== mover && t.ply === 1 && !['check', 'threat'].includes(t.kind));
     const tactical: string[] = [];
-    const sc = forSide(l.score, mover);
-    if (sc.mate !== undefined && sc.mate > 0) tactical.push(`Forces mate in ${sc.mate}`);
     for (const t of mine.filter((t) => t.ply === 0)) tactical.push(t.text);
     for (const t of mine.filter((t) => t.ply === 2 && !['check', 'threat'].includes(t.kind)).slice(0, 2)) tactical.push(`Next: ${t.text}`);
     // Positional reasons (estimated): compare before vs after the move for the mover.
@@ -77,8 +108,8 @@ export function buildCandidates(fen: string, lines: PvLine[]): Candidate[] {
     if (pa.space > pb.space + 1) pos.push('Gains space');
     if (pa.rookNotes.length > pb.rookNotes.length) pos.push(pa.rookNotes.find((n) => !pb.rookNotes.includes(n)) ?? 'Activates a rook');
     if (pa.pawns.passed.length > pb.pawns.passed.length) pos.push('Creates a passed pawn');
-    if (after[opp].pawns.isolated.length > before[opp].pawns.isolated.length) pos.push("Leaves the opponent an isolated pawn");
-    if (after[opp].pawns.doubled.length > before[opp].pawns.doubled.length) pos.push('Doubles the opponent\'s pawns');
+    if (after[opp].pawns.isolated.length > before[opp].pawns.isolated.length) pos.push('Leaves the opponent an isolated pawn');
+    if (after[opp].pawns.doubled.length > before[opp].pawns.doubled.length) pos.push("Doubles the opponent's pawns");
     if (pa.pawns.isolated.length > pb.pawns.isolated.length) pos.push('Downside: creates an isolated pawn');
     if (pa.pawns.doubled.length > pb.pawns.doubled.length) pos.push('Downside: doubled pawns');
     if (pb.bishopPair && !pa.bishopPair) pos.push('Downside: gives up the bishop pair');
@@ -87,28 +118,62 @@ export function buildCandidates(fen: string, lines: PvLine[]): Candidate[] {
     const kdAfter = kingDanger(afterBoard, mover, afterBoardFen(fen, uci)).score;
     if (kdAfter < kdBefore - 8) pos.push('Improves king safety');
     if (kdAfter > kdBefore + 12) pos.push('Downside: weakens the king');
-    // Risk
     const forcing = mine.filter((t) => t.ply === 0 && ['check', 'double check', 'discovered check', 'winning capture', 'fork', 'sacrifice', 'mate'].includes(t.kind)).length
-      + (san[0].includes('x') ? 1 : 0) + (san[0].includes('+') ? 1 : 0);
-    const sacrifice = mine.some((t) => t.ply === 0 && t.kind === 'sacrifice');
-    const looseAfter = vulnerabilities(afterBoard, mover).filter((v) => (v.kind === 'hanging' || v.kind === 'underdefended') && v.loss >= 2).length;
+      + (san[0]?.includes('x') ? 1 : 0) + (san[0]?.includes('+') ? 1 : 0);
+    return {
+      san,
+      piece: piece ? ROLE_NAME[piece.role] : '?',
+      tactics,
+      tactical,
+      positional: pos,
+      replyTactic: theirs[0]?.text,
+      forcing,
+      sacrifice: mine.some((t) => t.ply === 0 && t.kind === 'sacrifice'),
+      kdAfter,
+      looseAfter: vulnerabilities(afterBoard, mover).filter((v) => (v.kind === 'hanging' || v.kind === 'underdefended') && v.loss >= 2).length,
+    };
+  });
+}
+
+export function buildCandidates(fen: string, lines: PvLine[]): Candidate[] {
+  if (!lines.length) return [];
+  let pw: PosWork;
+  try {
+    pw = posWork(fen);
+  } catch {
+    return [];
+  }
+  const { mover, kdBefore } = pw;
+  const works = lines.map((l) => lineWork(fen, l.pv, pw));
+  const valid = lines.map((l, i) => ({ l, w: works[i] })).filter((x): x is { l: PvLine; w: LineWork } => !!x.w && x.w.san.length > 0);
+  if (!valid.length) return [];
+  const bestLine = valid[0].l;
+  const bestWin = winPercent(bestLine.score, mover);
+  const bestCp = asCp(forSide(bestLine.score, mover), 3000);
+  const secondWin = valid[1] ? winPercent(valid[1].l.score, mover) : 0;
+  return valid.map(({ l, w }, idx) => {
+    const uci = l.pv[0];
+    const win = winPercent(l.score, mover);
+    const gapWin = Math.max(0, bestWin - win);
+    const gapCp = Math.max(0, bestCp - asCp(forSide(l.score, mover), 3000));
+    const sc = forSide(l.score, mover);
+    const tactical = sc.mate !== undefined && sc.mate > 0 ? [`Forces mate in ${sc.mate}`, ...w.tactical] : w.tactical;
     let risk: Risk = 'Safe';
-    if (sacrifice || (kdAfter >= 60 && kdAfter > kdBefore + 5) || win < 35) risk = 'High risk';
-    else if (forcing >= 1 || kdAfter > kdBefore + 12) risk = 'Aggressive';
-    else if ((idx === 0 && bestWin - secondWin >= 10) || looseAfter) risk = 'Moderate';
+    if (w.sacrifice || (w.kdAfter >= 60 && w.kdAfter > kdBefore + 5) || win < 35) risk = 'High risk';
+    else if (w.forcing >= 1 || w.kdAfter > kdBefore + 12) risk = 'Aggressive';
+    else if ((idx === 0 && bestWin - secondWin >= 10) || w.looseAfter) risk = 'Moderate';
     const label: CandLabel = idx === 0 ? 'Best'
       : gapWin <= 1.5 || gapCp <= 15 ? '≈ Equal'
       : gapWin <= 5 ? 'Good alternative'
       : gapWin <= 10 ? 'Playable'
       : gapWin <= 20 ? 'Dubious'
       : win < 25 ? 'Losing' : 'Mistake';
-    out.push({
-      rank: idx + 1, uci, san: san[0], from: uci.slice(0, 2), to: uci.slice(2, 4), piece: piece ? ROLE_NAME[piece.role] : '?',
-      score: l.score, depth: l.depth, pv: san, reply: san[1], followUp: san[2], gapWin, gapCp, label, risk,
-      tactical, positional: pos, replyTactic: theirs[0]?.text, tactics, forcing,
-    });
+    return {
+      rank: idx + 1, uci, san: w.san[0], from: uci.slice(0, 2), to: uci.slice(2, 4), piece: w.piece,
+      score: l.score, depth: l.depth, pv: w.san, reply: w.san[1], followUp: w.san[2], gapWin, gapCp, label, risk,
+      tactical, positional: w.positional, replyTactic: w.replyTactic, tactics: w.tactics, forcing: w.forcing,
+    };
   });
-  return out;
 }
 
 function afterBoardFen(fen: string, uci: string) {

@@ -11,15 +11,28 @@ import { positional } from '../analysis/positional';
 import { sqIndex, ROLE_NAME, rankOf, fileOf, colorName, type Color } from '../analysis/board';
 import { formatScore, forSide, asCp } from '../engine/score';
 import { useCurrent, useLive, useCandidates } from './hooks';
-import { Card, Chip, Est, Empty, Meter, PieceIcon, Btn } from './kit';
+import { Card, Chip, Est, Empty, Meter, PieceIcon, Btn, Tile } from './kit';
 
-export function PracticalPanel() {
+export function PracticalPanel({ compact = false }: { compact?: boolean } = {}) {
   const ins = useStore(insights);
   const { fen, turn } = useCurrent();
   const valid = ins.fen === fen;
   const p = valid ? ins.practical : null;
   const me = turn === 'w' ? 'White' : 'Black';
   const them = turn === 'w' ? 'Black' : 'White';
+  if (compact) {
+    const top = p?.predictions[0];
+    return (
+      <Tile title="Practical line" badge={<span className="rounded-full bg-[#2c2045] px-1.5 text-[9.5px] normal-case tracking-normal text-[#c9a7ff]">behavior</span>} detail={<PracticalPanel />}>
+        {!p ? <div className="text-ink-500">{ins.practicalBusy ? 'Simulating…' : 'After the best move is known.'}</div> : (
+          <>
+            <div className="truncate">{PROFILES.find((x) => x.id === ins.profile)?.name} {them}: <b className="text-[#c9a7ff]">{top?.san ?? '—'}</b> {top && <span className="font-mono text-[11px] text-ink-400">{Math.round(top.prob * 100)}%</span>}</div>
+            {p.reply && <div className="truncate text-[11.5px] text-ink-400">then {me}: <b className="text-ink-100">{p.reply.san}</b> ({formatScore(p.reply.score)})</div>}
+          </>
+        )}
+      </Tile>
+    );
+  }
   return (
     <Card title="Practical line" badge={<span className="rounded-full bg-[#2c2045] px-2 py-px text-[10px] font-semibold normal-case tracking-normal text-[#c9a7ff]">Behavior, not eval</span>}>
       <div className="mb-2 flex flex-wrap gap-1">
@@ -44,10 +57,22 @@ export function PracticalPanel() {
   );
 }
 
-export function KingDangerPanel() {
+export function KingDangerPanel({ compact = false }: { compact?: boolean } = {}) {
   const { board, fen } = useCurrent();
   const kd = useMemo(() => ({ w: kingDanger(board, 'w', fen), b: kingDanger(board, 'b', fen) }), [board, fen]);
   const color = (v: number) => (v < 25 ? '#5ad18b' : v < 50 ? '#f3c969' : v < 75 ? '#ff9a5a' : '#ff5d4d');
+  if (compact) {
+    return (
+      <Tile title="King danger" badge={<Est />} detail={<KingDangerPanel />}>
+        {(['w', 'b'] as Color[]).map((c) => (
+          <div key={c}>
+            <div className="flex justify-between text-[11.5px]"><span>{colorName(c)}</span><span className="text-ink-400">{kd[c].label} {kd[c].score}</span></div>
+            <div className="mb-0.5 h-1.5 overflow-hidden rounded-full bg-ink-800"><div className="h-full rounded-full" style={{ width: `${Math.max(3, kd[c].score)}%`, background: color(kd[c].score) }} /></div>
+          </div>
+        ))}
+      </Tile>
+    );
+  }
   return (
     <Card title="King danger meter" badge={<Est />}>
       {(['w', 'b'] as Color[]).map((c) => (
@@ -65,7 +90,7 @@ export function KingDangerPanel() {
 
 const START = { p: 8, n: 2, b: 2, r: 2, q: 1 } as const;
 
-export function MaterialPanel() {
+export function MaterialPanel({ compact = false }: { compact?: boolean } = {}) {
   const { board, fen } = useCurrent();
   const lv = useLive();
   const cands = useCandidates();
@@ -83,6 +108,15 @@ export function MaterialPanel() {
   const best = cands[0];
   const sacrifice = best?.tactics.find((t) => t.ply === 0 && t.kind === 'sacrifice');
   const side = fen.split(' ')[1] as Color;
+  if (compact) {
+    const t = info.trades[0];
+    return (
+      <Tile title="Material" detail={<MaterialPanel />}>
+        <b className={info.diff > 0 ? 'text-good' : info.diff < 0 ? 'text-bad' : ''}>{info.diff === 0 ? 'Equal' : `${info.diff > 0 ? 'White' : 'Black'} +${Math.abs(info.diff)}`}</b>
+        <div className="truncate text-[11.5px] text-ink-400">{t ? <>{t.san}: <span className={t.see > 0 ? 'text-good' : t.see < 0 ? 'text-bad' : ''}>{t.see > 0 ? `wins ${t.see}` : t.see < 0 ? `loses ${-t.see}` : 'even'}</span></> : 'No captures'}{sacrifice ? ' · sacrifice' : ''}{info.promo.length ? ` · ${info.promo.length} near promotion` : ''}</div>
+      </Tile>
+    );
+  }
   return (
     <Card title="Material & exchanges" right="piece values 1/3/3/5/9">
       <div className="flex items-center justify-between text-[13px]">
@@ -108,7 +142,7 @@ export function MaterialPanel() {
   );
 }
 
-export function PositionalPanel() {
+export function PositionalPanel({ compact = false }: { compact?: boolean } = {}) {
   const { board } = useCurrent();
   const s = useStore(settings);
   const lv = useLive();
@@ -136,6 +170,14 @@ export function PositionalPanel() {
     ].filter(Boolean) as string[];
     return items;
   };
+  if (compact) {
+    return (
+      <Tile title="Position" badge={<Est />} detail={<PositionalPanel />}>
+        <div className="truncate">{pos.notes.slice(0, 2).join(' · ') || 'Balanced structure'}</div>
+        <div className="mt-0.5 flex gap-0.5">{(['none', 'threat', 'defense', 'weakness'] as const).map((o) => <Btn key={o} active={s.overlay === o} onClick={() => settings.set({ overlay: o })} title={`Board overlay: ${o}`} className="!px-1.5 !py-0.5 !text-[10.5px]">{o === 'none' ? 'Off' : o[0].toUpperCase() + o.slice(1, 3)}</Btn>)}</div>
+      </Tile>
+    );
+  }
   return (
     <Card title="Positional map" badge={<Est />} right={
       <span className="flex gap-1">{(['none', 'threat', 'defense', 'weakness'] as const).map((o) => <Btn key={o} active={s.overlay === o} onClick={() => settings.set({ overlay: o })} className="!px-2 !py-1 !text-[11px]">{o === 'none' ? 'Off' : o[0].toUpperCase() + o.slice(1)}</Btn>)}</span>

@@ -1,7 +1,6 @@
 // Coach: Claude explains the position, using the master prompt and the real engine report.
 // Claude never invents numbers here: every score in the request comes from Stockfish.
-import { useState } from 'react';
-import { useStore } from '../lib/store';
+import { useStore, createStore } from '../lib/store';
 import { insights } from '../analysis/insights';
 import { formatScore } from '../engine/score';
 import { numberedLine } from '../analysis/notation';
@@ -12,18 +11,21 @@ import { kingDanger } from '../analysis/kingDanger';
 import { vulnerabilities } from '../analysis/hanging';
 import { pathTo } from '../game/tree';
 import { useCurrent, useLive, useCandidates, useOpponentTurn } from './hooks';
-import { Card, Btn, Empty } from './kit';
+import { Card, Btn, Empty, Tile } from './kit';
 
-export function CoachPanel() {
+const coach = createStore({ text: '', busy: false, err: '', forFen: '' });
+
+export function CoachPanel({ compact = false }: { compact?: boolean } = {}) {
   const { tree, node, fen, board, turn } = useCurrent();
   const lv = useLive();
   const cands = useCandidates();
   const ins = useStore(insights);
   const opp = useOpponentTurn();
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const [forFen, setForFen] = useState('');
+  const { text, busy, err, forFen } = useStore(coach);
+  const setText = (t: string) => coach.set({ text: t });
+  const setBusy = (b: boolean) => coach.set({ busy: b });
+  const setErr = (e: string) => coach.set({ err: e });
+  const setForFen = (f: string) => coach.set({ forFen: f });
 
   const report = () => {
     const path = pathTo(tree, node.id);
@@ -77,6 +79,16 @@ export function CoachPanel() {
     }
   };
   const stale = forFen && forFen !== fen;
+  if (compact) {
+    return (
+      <Tile title="Coach (Claude)" detail={<CoachPanel />} width={620}>
+        <div className="flex items-center gap-2">
+          <Btn kind="primary" disabled={busy || !cands.length || lv.status === 'starting'} onClick={() => void ask()} className="!px-2 !py-1 !text-[12px]">{busy ? 'Explaining…' : 'Explain'}</Btn>
+          <span className="line-clamp-2 min-w-0 text-[11.5px] text-ink-400">{err ? <span className="text-warn">{err}</span> : text ? (stale ? 'For an earlier position. ' : '') + text.replace(/\s+/g, ' ').slice(0, 140) : 'Plain-language explanation of the engine report.'}</span>
+        </div>
+      </Tile>
+    );
+  }
   return (
     <Card title="Coach explanation" right="Claude, grounded in the engine report">
       <div className="flex items-center gap-2">

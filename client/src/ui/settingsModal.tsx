@@ -7,7 +7,7 @@ import { Modal, Btn } from './kit';
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-ink-800 py-2.5 last:border-0">
+    <div className="flex items-start justify-between gap-4 border-b border-ink-800 py-1.5 last:border-0">
       <div><div className="text-[13px]">{label}</div>{hint && <div className="text-[11px] text-ink-500">{hint}</div>}</div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">{children}</div>
     </div>
@@ -61,7 +61,6 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           </Row>
           {!s.hwAuto && <Row label="Threads" hint={info.isolated ? '' : 'Only 1 is used without cross-origin isolation'}>{num('threads', 1, Math.max(1, hardware.cores))}</Row>}
           {!s.hwAuto && <Row label="Hash (MB)">{num('hash', 16, 1024)}</Row>}
-          <Row label="Engine diagnostics panel"><Btn active={s.showDiagnostics} onClick={() => settings.set({ showDiagnostics: !s.showDiagnostics })}>{s.showDiagnostics ? 'Shown' : 'Hidden'}</Btn></Row>
           <Row label="Analysis cache"><Btn onClick={clearCache}>Clear</Btn></Row>
           <div className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-ink-400">Online data (FEN only is sent)</div>
           <Row label="Use lichess tablebase & explorer"><Btn active={s.useOnline} onClick={() => settings.set({ useOnline: !s.useOnline })}>{s.useOnline ? 'On' : 'Off'}</Btn></Row>

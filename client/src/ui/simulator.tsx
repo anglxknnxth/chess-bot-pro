@@ -11,9 +11,9 @@ import { cached } from '../engine/cache';
 import { formatScore } from '../engine/score';
 import { Board } from '../analysis/board';
 import { useCurrent } from './hooks';
-import { Card, Btn, MiniBoard, Empty } from './kit';
+import { Card, Btn, MiniBoard, Empty, Tile } from './kit';
 
-export function Simulator() {
+export function Simulator({ compact = false }: { compact?: boolean } = {}) {
   const g = useStore(game);
   const { node, fen } = useCurrent();
   const [moves, setMoves] = useState(3);
@@ -72,6 +72,19 @@ export function Simulator() {
     for (let n = g.tree.nodes[id]; n && n.id !== root && n.parent !== null; n = g.tree.nodes[n.parent]) out.unshift(n.san);
     return out;
   };
+  if (compact) {
+    const bestLeaf = leaves.map((id) => ({ id, s: cached(g.tree.nodes[id].fen, 1)?.lines[0]?.score })).find((x) => x.s);
+    return (
+      <Tile title="Simulator" detail={<Simulator />}>
+        {!rootNode ? <div className="text-ink-400">Play 2–8 moves ahead with any opponent style.</div> : (
+          <>
+            <div className="truncate">{leaves.length} line{leaves.length === 1 ? '' : 's'} explored{bestLeaf?.s ? <> · end <b className="font-mono">{formatScore(bestLeaf.s)}</b></> : ''}</div>
+            <button className="text-[11.5px] text-info hover:underline" onClick={() => goto(root!)}>↩ Back to start</button>
+          </>
+        )}
+      </Tile>
+    );
+  }
   return (
     <Card title="Future position simulator" right={rootNode ? 'start pinned' : ''}>
       <div className="flex flex-wrap items-center gap-1 text-[12px]">

@@ -8,6 +8,7 @@ import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { Chess, SQUARES } from 'chess.js';
 import { PieceIcon } from './kit';
+import { userInteracting } from '../engine/controller';
 
 export interface BoardProps {
   fen: string;
@@ -105,11 +106,16 @@ export function Board(p: BoardProps) {
     setPromo(null);
   }, [p.fen, p.orientation, p.movable, p.lastMove?.[0], p.lastMove?.[1], p.coordinates, p.highlights, p.resync]);
 
+  // Only touch chessground when the arrows really changed.
+  const shapeKey = (p.shapes ?? []).map((s) => `${s.orig}${s.dest ?? ''}${s.brush ?? ''}`).join(',');
   useEffect(() => {
     api.current?.setAutoShapes(p.shapes ?? []);
-  }, [p.shapes]);
+  }, [shapeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const freshBounds = () => api.current?.state.dom.bounds.clear();
+  const freshBounds = () => {
+    api.current?.state.dom.bounds.clear();
+    userInteracting();
+  };
 
   const choose = (role: 'q' | 'r' | 'b' | 'n') => {
     if (!promo) return;

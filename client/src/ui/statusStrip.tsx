@@ -7,16 +7,17 @@ import { confidence } from '../engine/confidence';
 import { MODE_TEXT } from '../engine/complexity';
 import { analyzeDeeper } from '../engine/controller';
 import { useLive, useCandidates } from './hooks';
-import { Btn } from './kit';
+import { Btn, HoverPop } from './kit';
+import { Diagnostics } from './diagnostics';
 import { settings } from '../lib/settings';
 import { uciLineToSan } from '../analysis/notation';
 
 function Stat({ k, v, tone, sub, title }: { k: string; v: React.ReactNode; tone?: string; sub?: React.ReactNode; title?: string }) {
   return (
-    <div className="min-w-[104px] rounded-xl border border-ink-800 bg-ink-900 px-3 py-2" title={title}>
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">{k}</div>
-      <div className={`text-[17px] font-semibold leading-tight ${tone ?? ''}`}>{v}</div>
-      {sub && <div className="font-mono text-[11px] text-ink-500">{sub}</div>}
+    <div className="min-w-0 flex-1 overflow-hidden rounded-xl border border-ink-800 bg-ink-900 px-2.5 py-1.5" title={title}>
+      <div className="truncate text-[10px] font-semibold uppercase tracking-wider text-ink-400">{k}</div>
+      <div className={`truncate text-[15px] font-semibold leading-tight ${tone ?? ''}`}>{v}</div>
+      {sub && <div className="truncate font-mono text-[10.5px] text-ink-500">{sub}</div>}
     </div>
   );
 }
@@ -37,15 +38,26 @@ export function StatusStrip() {
     : ins.threats?.threats.some((t) => t.mate) ? `Threat: M${ins.threats.threats.find((t) => t.mate)!.mate}` : 'Not detected';
   const wdl = best?.wdl;
   const v = lv.status === 'gameover' ? lv.gameOver : verdict(score);
+  const running = lv.status === 'improving' || lv.status === 'stable' || lv.status === 'starting';
+  const pct = lv.status === 'complete' ? 100 : lv.budgetMs ? Math.min(100, (lv.elapsedMs / lv.budgetMs) * 100) : 0;
+  const big = (n?: number) => (!n ? '—' : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex gap-1.5">
+      <HoverPop below width={640} detail={<div className="space-y-2 p-1"><ThinkingIndicator /><Diagnostics /></div>} className="min-w-0 flex-[1.4] cursor-pointer overflow-hidden rounded-xl border border-ink-800 bg-ink-900 px-2.5 py-1.5 hover:border-ink-600">
+        <div className="flex items-center gap-1.5 truncate text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+          <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${running ? 'pulse-dot bg-good' : lv.status === 'complete' ? 'bg-info' : 'bg-ink-500'}`} />
+          {running ? 'AI is analyzing' : lv.status === 'complete' ? 'Analysis complete' : 'Engine'}{lv.fromCache ? ' · cached' : ''}
+        </div>
+        <div className="truncate text-[15px] font-semibold leading-tight">Depth {snap?.depth ?? '—'}<span className="text-[11px] font-normal text-ink-500"> sel {snap?.seldepth ?? '—'} · {lv.mode}</span></div>
+        <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-ink-800"><div className="h-full rounded-full bg-good/70 transition-all" style={{ width: `${pct}%` }} /></div>
+        <div className="truncate font-mono text-[10.5px] text-ink-500">{big(snap?.nps)} nps · {big(snap?.nodes)} nodes</div>
+      </HoverPop>
       <Stat k="Evaluation" v={lv.status === 'gameover' ? '—' : formatScore(score)} tone={score ? ((score.cp ?? 0) > 30 || (score.mate ?? 0) > 0 ? 'text-good' : (score.cp ?? 0) < -30 || (score.mate ?? 0) < 0 ? 'text-bad' : '') : 'text-ink-400'} sub="White's view" />
       <Stat k="Who's ahead" v={<span className="text-[15px]">{v}</span>} />
-      <Stat k="Depth" v={snap ? `${snap.depth}` : '—'} sub={snap ? `sel ${snap.seldepth}` : ''} />
       <Stat k="Threats" v={ins.threatsBusy && !threatCount ? '…' : `${threatCount} detected`} tone={threatCount ? 'text-bad' : ''} />
       <Stat k="Tactics" v={`${tactics} available`} tone={tactics ? 'text-warn' : ''} />
       <Stat k="Mate" v={<span className="text-[15px]">{mateText}</span>} tone={mateText !== 'Not detected' ? 'text-bad' : ''} />
-      <Stat k="Win / Draw / Loss" v={wdl ? `${Math.round(wdl[0] / 10)} · ${Math.round(wdl[1] / 10)} · ${Math.round(wdl[2] / 10)}` : '—'} sub="% for White" title="Stockfish win/draw/loss model" />
+      <Stat k="W / D / L" v={wdl ? `${Math.round(wdl[0] / 10)} · ${Math.round(wdl[1] / 10)} · ${Math.round(wdl[2] / 10)}` : '—'} sub="% for White" title="Stockfish win/draw/loss model" />
       <Stat k="Analysis status" v={<span className={conf.level === 'Stable' || conf.level === 'Solid' ? 'text-good' : conf.level === 'Preliminary' ? 'text-warn' : ''}>{lv.status === 'complete' ? `Complete · ${conf.level}` : conf.level}</span>} sub={conf.text} title="Depth alone never proves a move is best" />
     </div>
   );

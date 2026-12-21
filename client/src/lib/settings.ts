@@ -16,7 +16,6 @@ export interface Settings {
   /** Seconds per position for the Maximum profile. */
   maxSeconds: number;
   ponder: boolean;
-  showDiagnostics: boolean;
   threads: number;
   hash: number;
   multipv: 3 | 5 | 10;
@@ -43,7 +42,6 @@ export const defaultSettings: Settings = {
   profile: 'balanced',
   maxSeconds: 30,
   ponder: true,
-  showDiagnostics: false,
   threads: hardware.threads,
   hash: hardware.hash,
   multipv: 5,

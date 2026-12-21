@@ -13,7 +13,8 @@ import { Card, Empty } from './kit';
 
 const W = 800, H = 110, PAD = 6;
 
-export function EvalGraph() {
+export function EvalGraph({ tall = false, mini = false }: { tall?: boolean; mini?: boolean } = {}) {
+  const hpx = mini ? 38 : tall ? 240 : 110;
   const g = useStore(game);
   const hist = useStore(evalHistory);
   const rv = useStore(reviewState);
@@ -51,10 +52,10 @@ export function EvalGraph() {
   const onMove = (e: React.MouseEvent<SVGSVGElement>) => setHover(indexAt(e));
   const hp = hover !== null ? pts[hover] : null;
   return (
-    <Card title="Evaluation history" right="click to jump · White's view">
-      {pts.length < 2 || known < 1 ? <Empty>Play or load moves. Each analyzed position adds a point.</Empty> : (
+    <Wrap mini={mini}>
+      {pts.length < 2 || known < 1 ? (mini ? <div className="flex h-[38px] items-center px-2 text-[11.5px] text-ink-500">Evaluation graph: play or load moves</div> : <Empty>Play or load moves. Each analyzed position adds a point.</Empty>) : (
         <div className="relative">
-          <svg viewBox={`0 0 ${W} ${H}`} className="h-[110px] w-full cursor-pointer" preserveAspectRatio="none" onMouseMove={onMove} onMouseLeave={() => setHover(null)} onClick={(e) => goto(pts[indexAt(e)].id)}>
+          <svg viewBox={`0 0 ${W} ${H}`} style={{ height: hpx }} className="w-full cursor-pointer" preserveAspectRatio="none" onMouseMove={onMove} onMouseLeave={() => setHover(null)} onClick={(e) => goto(pts[indexAt(e)].id)}>
             <defs>
               <clipPath id="eg-top"><rect x="0" y="0" width={W} height={H / 2} /></clipPath>
               <clipPath id="eg-bot"><rect x="0" y={H / 2} width={W} height={H / 2} /></clipPath>
@@ -70,7 +71,7 @@ export function EvalGraph() {
           {/* Markers as HTML so they stay round on a stretched SVG */}
           {pts.map((p, i) => p.s && p.cls && ['Blunder', 'Mistake', 'Miss', 'Brilliant', 'Inaccuracy'].includes(p.cls) ? (
             <span key={p.id} className="pointer-events-none absolute flex h-3 w-3 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-ink-900 text-[7px] font-bold text-black"
-              style={{ left: `${(x(i) / W) * 100}%`, top: `${(y(p.s) / H) * 110}px`, background: CLASS_STYLE[p.cls].color }} title={p.cls} />
+              style={{ left: `${(x(i) / W) * 100}%`, top: `${(y(p.s) / H) * hpx}px`, background: CLASS_STYLE[p.cls].color }} title={p.cls} />
           ) : null)}
           {hp && (
             <div className="pointer-events-none absolute top-1 rounded-md border border-ink-700 bg-ink-900/95 px-2 py-1 text-[12px] shadow-lg" style={{ left: `min(calc(${(x(hover!) / W) * 100}% + 8px), calc(100% - 150px))` }}>
@@ -80,6 +81,11 @@ export function EvalGraph() {
           )}
         </div>
       )}
-    </Card>
+    </Wrap>
   );
+}
+
+function Wrap({ mini, children }: { mini: boolean; children: React.ReactNode }) {
+  if (mini) return <div className="shrink-0 rounded-xl border border-ink-800 bg-ink-900 p-0.5" title="Evaluation history (White's view). Click to jump to a move.">{children}</div>;
+  return <Card title="Evaluation history" right="click to jump · White's view">{children}</Card>;
 }

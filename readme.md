@@ -35,7 +35,8 @@ Other scripts: `npm run build` (type check + production build to `dist/`), `npm 
 | King danger, material and exchanges, positional map, opening name and traps, endgame advice, lichess tablebase and explorer | Analyze |
 | Move safety check before a move is played (Blunder, Mistake, Inaccuracy, Brilliant…) | Analyze, "Confirm moves" |
 | Future simulator: branch lines several moves ahead and compare them | Analyze |
-| Smart thinking indicator and engine diagnostics | Analyze, ⚙ Settings |
+| Smart thinking indicator and engine diagnostics | Hover "AI is analyzing" in the status strip |
+| Save game: downloads a .pgn, then analyzes it in Review. After a review the file also carries evals and move labels. Open game loads a .pgn and analyzes it | 💾 / 📂 in the top bar |
 | Play vs Bot with clocks, six opponent styles, levels, hints, time advice | Play vs Bot |
 | Game review: accuracy, ACPL, move classes, phases, turning points, eval graph (click to jump) | Review |
 | Opening repertoire: save PGN lines, see where a game leaves your prep | Repertoire |
@@ -60,7 +61,11 @@ The live search runs in phases:
 
 The time budget follows the profile in Settings (Quick, Balanced, Deep, Maximum). It is scaled by how sharp the position is: fast for forced moves, longer for tactics, mates and close candidates. Results are cached per position, so going back to a position is instant. A second engine handles threats, move checks, pondering and reviews, so the board never freezes.
 
-## Layout
+## One screen, no scrolling
+
+Everything fits the window, with no scroll bars and no tabs. Small panels are summary tiles: hover a tile (or click to pin it) to see the full panel beside it. If the panels still do not fit (small screens, 10 candidate lines), the panel area shrinks a little. The eval graph sits under the board. Long lists, like the move list, turn pages with ◀ ▶.
+
+## Code layout
 
 ```
 client/src/

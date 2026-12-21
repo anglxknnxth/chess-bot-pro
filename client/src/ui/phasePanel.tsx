@@ -8,15 +8,24 @@ import { tbText } from '../analysis/online';
 import { pathTo } from '../game/tree';
 import { tryMove } from '../game/state';
 import { useCurrent, useLive } from './hooks';
-import { Card, Chip, Empty, Btn } from './kit';
+import { Card, Chip, Empty, Btn, Tile } from './kit';
 
-export function OpeningPanel() {
+export function OpeningPanel({ compact = false }: { compact?: boolean } = {}) {
   const { tree, node, fen } = useCurrent();
   const ins = useStore(insights);
   const path = useMemo(() => pathTo(tree, node.id), [tree, node.id]);
   const opening = useMemo(() => openingFor(path.map((id) => tree.nodes[id].fen)), [path, tree]);
   const traps = trapsFor(path.slice(1).map((id) => tree.nodes[id].san));
   const ex = ins.fen === fen ? ins.explorer : null;
+  if (compact) {
+    const top = ex?.status === 'ok' ? ex.data.moves[0] : null;
+    return (
+      <Tile title={`Opening${opening?.eco ? ' · ' + opening.eco : ''}`} detail={<OpeningPanel />}>
+        <div className="truncate font-semibold">{opening ? opening.family : 'No named opening'}</div>
+        <div className="truncate text-[11.5px] text-ink-400">{traps.length ? <span className="text-warn">Trap: {traps[0].trap.name}</span> : opening?.variation || (opening ? (opening.inBook ? 'In theory' : 'Out of book') : '')}{top ? ` · db: ${top.san}` : ''}</div>
+      </Tile>
+    );
+  }
   return (
     <Card title="Opening" right={opening?.eco}>
       {opening ? (
@@ -69,12 +78,20 @@ export function OpeningPanel() {
   );
 }
 
-export function EndgamePanel() {
+export function EndgamePanel({ compact = false }: { compact?: boolean } = {}) {
   const { board, node, fen } = useCurrent();
   const ins = useStore(insights);
   const lv = useLive();
   const info = useMemo(() => endgameInfo(board, node.ply), [board, node.ply]);
   const tb = ins.fen === fen ? ins.tb : null;
+  if (compact) {
+    return (
+      <Tile title="Endgame" detail={<EndgamePanel />}>
+        <div className="truncate font-semibold">{info.phase === 'endgame' ? info.kind : `Not yet (${info.phase})`}</div>
+        <div className="truncate text-[11.5px] text-ink-400">{tb?.status === 'ok' ? <b>{tbText(tb.data.category)}</b> : info.pieces > 7 ? 'Tablebase: >7 pieces' : 'Tablebase…'}{info.races[0] ? ` · ${info.races[0]}` : ''}</div>
+      </Tile>
+    );
+  }
   return (
     <Card title="Endgame advisor" right={info.phase !== 'endgame' ? info.phase : `${info.pieces} pieces`}>
       {info.phase !== 'endgame' ? <Empty>Not an endgame yet ({info.phase}).</Empty> : (

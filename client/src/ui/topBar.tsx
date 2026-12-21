@@ -4,6 +4,7 @@ import { useStore } from '../lib/store';
 import { poolInfo, retryEngines } from '../engine/pool';
 import { game, loadFen, loadPgnText, setMode, toast, switchedTurnFen, type Mode } from '../game/state';
 import { toPgn } from '../game/tree';
+import { saveGame, openGameFile } from '../game/saveGame';
 import { play, stopGame } from '../game/play';
 import { Btn, Modal } from './kit';
 import { SettingsModal } from './settingsModal';
@@ -31,7 +32,7 @@ export function TopBar() {
       : <span className="flex items-center gap-2 rounded-full bg-[#45201d] px-2.5 py-1 text-[12px] text-bad" title={info.error}>✕ Engine error <button className="underline" onClick={retryEngines}>Retry</button></span>;
   const submitFen = () => {
     const e = loadFen(fenText);
-    setErr(e ?? '');
+    setErr(e ?? ''); if (e) toast(e, 'bad');
     if (!e) toast('Position loaded');
   };
   const changeMode = (m: Mode) => {
@@ -40,24 +41,26 @@ export function TopBar() {
     setMode(m);
   };
   return (
-    <header className="flex flex-wrap items-center gap-3 border-b border-ink-800 bg-ink-900 px-4 py-2.5">
-      <div className="text-[18px] font-bold tracking-wide">♞ Chess AI <span className="text-good">Pro</span></div>
+    <header className="flex shrink-0 items-center gap-2.5 border-b border-ink-800 bg-ink-900 px-3 py-2">
+      <div className="shrink-0 whitespace-nowrap text-[17px] font-bold tracking-wide" title="Engine numbers come from Stockfish. Estimated panels are rules of thumb and are marked as such.">♞ Chess AI <span className="text-good">Pro</span></div>
       {engineChip}
-      <nav className="flex gap-1">
+      <nav className="flex shrink-0 gap-0.5">
         {MODES.map((m) => (
-          <button key={m.id} onClick={() => changeMode(m.id)} className={`rounded-lg px-3 py-1.5 text-[13px] ${g.mode === m.id ? 'bg-ink-800 text-white' : 'text-ink-400 hover:text-ink-100'}`}>{m.label}</button>
+          <button key={m.id} onClick={() => changeMode(m.id)} className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] ${g.mode === m.id ? 'bg-ink-800 text-white' : 'text-ink-400 hover:text-ink-100'}`}>{m.label}</button>
         ))}
       </nav>
-      <div className="flex min-w-[320px] flex-1 items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>label]:shrink-0">
         <input value={fenText} onChange={(e) => setFenText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submitFen()} spellCheck={false}
-          className={`flex-1 rounded-lg border bg-ink-950 px-2.5 py-1.5 font-mono text-[12px] text-ink-300 ${err ? 'border-bad' : 'border-ink-700'}`} title={err || 'Paste a FEN and press Enter'} />
+          className={`min-w-0 flex-1 rounded-lg border bg-ink-950 px-2.5 py-1.5 font-mono text-[12px] text-ink-300 ${err ? 'border-bad' : 'border-ink-700'}`} title={err || 'Paste a FEN and press Enter'} placeholder="FEN" />
         <Btn onClick={submitFen}>Load</Btn>
-        <Btn onClick={() => setModal('pgn')}>PGN</Btn>
-        <Btn onClick={() => setModal('image')} title="Read a board from a screenshot">📷 Image</Btn>
-        <Btn onClick={() => game.set({ setupOpen: true })} title="Set up any position">Edit board</Btn>
+        <Btn onClick={saveGame} title="Save game: download it as a .pgn file, then analyze it in Game Review" kind="primary">💾<span className="hidden min-[1400px]:inline"> Save game</span></Btn>
+        <label className="cursor-pointer rounded-lg border border-ink-700 bg-ink-800 px-2.5 py-1.5 text-[13px] leading-none text-ink-200 hover:bg-ink-700" title="Open a saved .pgn and analyze it in Game Review">📂<span className="hidden min-[1400px]:inline"> Open game</span><input type="file" accept=".pgn,.txt" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openGameFile(f); }} /></label>
+        <Btn onClick={() => setModal('pgn')} title="Import or export PGN text">PGN</Btn>
+        <Btn onClick={() => setModal('image')} title="Read a board from a screenshot">📷<span className="hidden min-[1400px]:inline"> Image</span></Btn>
+        <Btn onClick={() => game.set({ setupOpen: true })} title="Set up any position">✎<span className="hidden min-[1400px]:inline"> Edit board</span></Btn>
         <Btn onClick={() => setModal('settings')} title="Settings">⚙</Btn>
       </div>
-      {err && <div className="w-full text-right text-[12px] text-bad">{err}</div>}
+      
       {modal === 'pgn' && <PgnModal onClose={() => setModal('')} />}
       {modal === 'image' && <ImageModal onClose={() => setModal('')} />}
       {modal === 'settings' && <SettingsModal onClose={() => setModal('')} />}

@@ -151,7 +151,8 @@ export function loadPgn(pgn: string): Tree {
 }
 
 /** PGN with side lines in parentheses. */
-export function toPgn(tree: Tree, extraHeaders: Record<string, string> = {}): string {
+/** notes: text added after a move (NAG and comment), keyed by node id. */
+export function toPgn(tree: Tree, extraHeaders: Record<string, string> = {}, notes: Record<number, string> = {}): string {
   const root = tree.nodes[tree.root];
   const headers: Record<string, string> = { Event: 'Chess AI Pro', Site: 'Local', Date: today(), White: '?', Black: '?', Result: '*', ...tree.headers, ...extraHeaders };
   if (root.fen !== START_FEN) {
@@ -168,9 +169,11 @@ export function toPgn(tree: Tree, extraHeaders: Record<string, string> = {}): st
       const m = tree.nodes[main];
       parts.push(moveText(m, force));
       force = false;
+      if (notes[main]) { parts.push(notes[main]); force = m.ply % 2 === 1; }
       for (const a of alts) {
         parts.push('(');
         parts.push(moveText(tree.nodes[a], true));
+        if (notes[a]) parts.push(notes[a]);
         walk(a, false);
         parts.push(')');
         force = true;

@@ -50,16 +50,16 @@ export function BestMoveCard() {
   ];
   return (
     <Card title="Best next move" badge={<EngineBadge />} right={`depth ${best.depth} · ${conf.level}`} className="border-[#2c5a40] bg-gradient-to-br from-[#15241c] to-ink-900">
-      <div className="grid gap-4 md:grid-cols-[190px_1fr_1fr]">
+      <div className="grid gap-3 md:grid-cols-[150px_1fr_1fr]">
         <div>
-          <div className="text-[34px] font-bold leading-none">{best.san}</div>
+          <div className="text-[30px] font-bold leading-none">{best.san}</div>
           <div className="mt-1 font-mono text-[12px] text-ink-400">UCI {best.uci}</div>
           <div className="font-mono text-[12px] text-ink-400">{best.piece} {best.from} → {best.to}</div>
-          <div className="mt-2 flex flex-wrap gap-1">
+          <div className="mt-1 flex flex-wrap gap-1">
             <Chip tone={RISK_TONE[best.risk]}>Risk: {best.risk}</Chip>
             {forced && <Chip tone="info">Only good move</Chip>}
           </div>
-          <div className="mt-2 text-[13px]"><b>{formatScore(best.score)}</b> <span className="text-ink-400">{verdict(best.score)}</span></div>
+          <div className="mt-1 text-[13px]"><b>{formatScore(best.score)}</b> <span className="text-ink-400">{verdict(best.score)}</span></div>
           {lv.snap?.lines[0]?.wdl && <div className="text-[11px] text-ink-500">Draw chance {Math.round(lv.snap.lines[0].wdl[1] / 10)}%</div>}
         </div>
         <div>
@@ -67,13 +67,13 @@ export function BestMoveCard() {
           {best.tactical.length > 0 && (
             <>
               <div className="text-[11px] text-good">Tactics (from the engine line)</div>
-              <ul className="mb-1 list-disc pl-4 text-[13px]">{best.tactical.slice(0, 4).map((t) => <li key={t}>{t}</li>)}</ul>
+              <ul className="mb-1 list-disc pl-4 text-[13px]">{best.tactical.slice(0, 3).map((t) => <li key={t}>{t}</li>)}</ul>
             </>
           )}
           {best.positional.length > 0 && (
             <>
               <div className="flex items-center gap-1 text-[11px] text-warn">Positional <Est /></div>
-              <ul className="list-disc pl-4 text-[13px]">{best.positional.slice(0, 4).map((t) => <li key={t}>{t}</li>)}</ul>
+              <ul className="list-disc pl-4 text-[13px]">{best.positional.slice(0, 3).map((t) => <li key={t}>{t}</li>)}</ul>
             </>
           )}
           {!best.tactical.length && !best.positional.length && <div className="text-[13px] text-ink-300">Keeps the best balance the engine found; no single tactic.</div>}
@@ -89,16 +89,15 @@ export function BestMoveCard() {
           ) : <Empty>No reply: the game ends.</Empty>}
         </div>
       </div>
-      <div className="mt-3 grid gap-2 border-t border-ink-800 pt-3 text-[13px] md:grid-cols-2">
+      <div className="mt-2 grid gap-x-3 border-t border-ink-800 pt-2 text-[12.5px] md:grid-cols-2 [&_div]:truncate">
         <div>
-          {equal.length > 1 && <div><span className="text-info">Practically equal:</span> {equal.join(', ')}</div>}
-          {safest && <div><span className="text-good">Safest continuation:</span> <b>{safest.san}</b> <span className="text-ink-500">({formatScore(safest.score)}, {safest.risk})</span></div>}
-          {aggressive && <div><span className="text-warn">Most aggressive:</span> <b>{aggressive.san}</b> <span className="text-ink-500">({formatScore(aggressive.score)}, {aggressive.risk})</span></div>}
-          {consistency && <div className="text-ink-400">{consistency}</div>}
+          {safest && <div title="Safest continuation"><span className="text-good">Safest:</span> <b>{safest.san}</b> <span className="text-ink-500">({formatScore(safest.score)}, {safest.risk})</span></div>}
+          {aggressive && <div title="Most aggressive continuation"><span className="text-warn">Most aggressive:</span> <b>{aggressive.san}</b> <span className="text-ink-500">({formatScore(aggressive.score)}, {aggressive.risk})</span></div>}
+          {equal.length > 1 && <div title={equal.join(', ')}><span className="text-info">Practically equal:</span> {equal.join(', ')}</div>}
         </div>
         <div>
-          <div className="text-bad">Avoid</div>
-          {avoid.length ? <ul className="list-disc pl-4">{avoid.slice(0, 4).map((a) => <li key={a}>{a}</li>)}</ul> : <Empty>No traps or poisoned captures found.</Empty>}
+          {avoid.length ? avoid.slice(0, 2).map((a) => <div key={a} title={a}><span className="text-bad">Avoid:</span> {a}</div>) : <div><span className="text-bad">Avoid:</span> <span className="text-ink-500">no traps or poisoned captures found</span></div>}
+          {consistency && <div className="text-ink-400" title={consistency}>{consistency}</div>}
         </div>
       </div>
     </Card>
@@ -110,7 +109,7 @@ function OpponentTurnCard({ best, cands, fen, depth, level, opp }: { best: Candi
   const canSwitch = switchedTurnFen(fen) !== null;
   return (
     <Card title={`${opp.topName} to move (opponent)`} badge={<EngineBadge />} right={`depth ${depth} · ${level}`} className="border-[#5a2c2c] bg-gradient-to-br from-[#241515] to-ink-900">
-      <div className="grid gap-4 md:grid-cols-[190px_1fr_1fr]">
+      <div className="grid gap-3 md:grid-cols-[150px_1fr_1fr]">
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-wider text-bad">Their best move</div>
           <div className="text-[34px] font-bold leading-none">{best.san}</div>

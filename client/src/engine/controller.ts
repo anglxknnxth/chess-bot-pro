@@ -328,3 +328,8 @@ export function analyze(r: AnalyzeRequest) {
 onEnginesRebuilt(() => {
   if (lastReq) setTimeout(() => lastReq && analyzePosition(lastReq), 0);
 });
+
+/** The user started dragging or clicking a piece: free the CPU by stopping background pondering. */
+export function userInteracting() {
+  cur?.ponder?.abort();
+}

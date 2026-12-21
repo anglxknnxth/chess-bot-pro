@@ -8,9 +8,9 @@ import { colorName, other } from '../analysis/board';
 import { chessAt } from '../game/tree';
 import { formatScore } from '../engine/score';
 import { useCurrent, useLive, useCandidates } from './hooks';
-import { Card, Chip, Empty, EngineBadge } from './kit';
+import { Card, Chip, Empty, EngineBadge, Tile } from './kit';
 
-export function ThreatRadar() {
+export function ThreatRadar({ compact = false }: { compact?: boolean } = {}) {
   const { board, fen, turn, tree, current } = useCurrent();
   const ins = useStore(insights);
   const lv = useLive();
@@ -30,6 +30,25 @@ export function ThreatRadar() {
   // Counterattack finder: good moves that create their own threat instead of only defending.
   const counter = threats?.threats.length ? cands.filter((c) => c.gapWin <= 5 && c.tactics.some((t) => t.ply === 0 && ['threat', 'check', 'fork', 'double attack', 'discovered attack', 'pin', 'skewer'].includes(t.kind))) : [];
   const me = colorName(turn);
+  if (compact) {
+    const brMine = backRankWeak(board, turn), brTheirs = backRankWeak(board, other(turn));
+    return (
+      <Tile title="Threat radar" badge={<EngineBadge />} detail={<ThreatRadar />}>
+        {threats?.skipped ? <div className="truncate text-warn">{threats.skipped}</div>
+          : !threats ? <div className="text-ink-500">{ins.threatsBusy ? 'Checking threats…' : 'Waiting for the engine…'}</div>
+          : !threats.threats.length ? <div className="text-good">No direct threat</div>
+          : threats.threats.slice(0, 2).map((t) => (
+            <div key={t.uci} className="flex items-center gap-1.5"><span className={`h-2 w-2 shrink-0 rounded-full ${t.mate ? 'bg-[#ff4d3d]' : t.gainCp >= 300 ? 'bg-[#ff9a3d]' : 'bg-warn'}`} /><b className="truncate">{t.text}</b></div>
+          ))}
+        <div className="mt-0.5 truncate text-[11.5px] text-ink-400">
+          <span className={bad.length ? 'text-bad' : ''}>{bad.length} vulnerable</span> · <span className={targets.length ? 'text-good' : ''}>{targets.length} targets</span>
+          {brMine && <span className="text-bad"> · weak back rank</span>}{brTheirs && <span className="text-good"> · their back rank weak</span>}
+          {counter.length > 0 && <span className="text-info"> · counter: {counter[0].san}</span>}
+          {reps.count >= 2 && <span className="text-warn"> · seen {reps.count}×</span>}
+        </div>
+      </Tile>
+    );
+  }
   return (
     <Card title="Threat radar" badge={<EngineBadge />} right={`${me} to move`}>
       <div className="space-y-1 text-[13px]">
@@ -67,7 +86,7 @@ export function ThreatRadar() {
   );
 }
 
-export function TacticsPanel() {
+export function TacticsPanel({ compact = false }: { compact?: boolean } = {}) {
   const cands = useCandidates();
   const all = cands.flatMap((c) => c.tactics.filter((t) => !['check', 'threat'].includes(t.kind)).map((t) => ({ c, t })));
   const seen = new Set<string>();
@@ -77,6 +96,18 @@ export function TacticsPanel() {
     seen.add(k);
     return c.gapWin <= 15;
   });
+  if (compact) {
+    return (
+      <Tile title="Tactics" badge={<EngineBadge />} detail={<TacticsPanel />}>
+        {!rows.length ? <div className="text-ink-500">No forcing tactics in the best lines.</div> : rows.slice(0, 2).map(({ c, t }) => (
+          <div key={`${c.uci}${t.kind}${t.ply}${t.text}`} className="flex min-w-0 items-center gap-1.5">
+            <span className="shrink-0 whitespace-nowrap"><Chip tone={t.kind.includes('mate') ? 'bad' : 'warn'}>{t.kind}</Chip></span><span className="truncate">{t.text}</span>
+          </div>
+        ))}
+        {rows.length > 2 && <div className="text-[11px] text-ink-500">+{rows.length - 2} more</div>}
+      </Tile>
+    );
+  }
   return (
     <Card title="Tactical opportunities" badge={<EngineBadge />} right="in the top engine lines">
       {!rows.length ? <Empty>No forcing tactics in the best lines right now.</Empty> : (

@@ -12,8 +12,9 @@ import { CLASS_STYLE, type MoveClass } from '../analysis/classify';
 import { timeAdvice } from '../analysis/timeAdvice';
 import { formatScore } from '../engine/score';
 import { useCurrent, useLive, useCandidates } from './hooks';
-import { Card, Btn, Chip, Empty } from './kit';
+import { Card, Btn, Chip, Empty, FitPages, AutoFit } from './kit';
 import { EvalGraph } from './evalGraph';
+import { saveGame } from '../game/saveGame';
 
 const TCS: { label: string; tc: PlayState['tc'] }[] = [
   { label: 'No clock', tc: null },
@@ -82,7 +83,7 @@ function LiveGame() {
   return (
     <>
       <div className="space-y-2">{clock(top)}{clock(p.userColor)}</div>
-      {p.result && <Card title="Game over"><div className="text-lg font-semibold">{p.result}</div><div className="mt-2 flex gap-2"><Btn kind="primary" onClick={() => { setMode('review'); void startReview(); }}>Review this game</Btn><Btn onClick={stopGame}>New game setup</Btn></div></Card>}
+      {p.result && <Card title="Game over"><div className="text-lg font-semibold">{p.result}</div><div className="mt-2 flex gap-2"><Btn kind="primary" onClick={saveGame} title="Download the game as .pgn, then analyze it in Game Review">💾 Save & analyze</Btn><Btn onClick={() => { setMode('review'); void startReview(); }}>Review only</Btn><Btn onClick={stopGame}>New game setup</Btn></div></Card>}
       {advice && (
         <Card title="Time management">
           <div className={`text-[13px] ${advice.pressure ? 'text-bad' : ''}`}>{advice.text}</div>
@@ -109,66 +110,84 @@ export function ReviewDashboard() {
   const g = useStore(game);
   const stale = rv.review && rv.forKey !== reviewKey();
   const r = rv.review;
+  const summary = r && (
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-2 gap-3">
+        {(['white', 'black'] as const).map((side) => {
+          const st = r[side];
+          return (
+            <div key={side} className="rounded-xl bg-ink-850 p-3">
+              <div className="truncate text-[12px] uppercase tracking-wider text-ink-400">{side} · {g.tree.headers[side === 'white' ? 'White' : 'Black'] ?? ''}</div>
+              <div className="text-3xl font-bold">{st.accuracy.toFixed(1)}<span className="text-base text-ink-400">%</span></div>
+              <div className="text-[12px] text-ink-400">accuracy · ACPL {st.acpl.toFixed(0)}</div>
+              <div className="text-[12px] text-ink-400">material lost to mistakes {st.materialLost}</div>
+              <div className="mt-1 text-[12px]">{(['opening', 'middlegame', 'endgame'] as const).map((ph) => st.phaseAccuracy[ph] !== undefined && <span key={ph} className="mr-2">{ph} <b>{st.phaseAccuracy[ph]!.toFixed(0)}%</b></span>)}</div>
+              <div className="mt-1 text-[12px] text-ink-300">Missed wins {st.missedWins} · mates {st.missedMates} · tactics {st.missedTactics}</div>
+            </div>
+          );
+        })}
+      </div>
+      <table className="w-full self-start text-[13px]">
+        <tbody>
+          {ORDER.map((c) => (
+            <tr key={c} className="border-b border-ink-800 last:border-0">
+              <td className="py-0.5 text-center font-bold" style={{ color: CLASS_STYLE[c].color }}>{r.white.counts[c]}</td>
+              <td className="py-0.5 text-center"><span className="font-semibold" style={{ color: CLASS_STYLE[c].color }}>{CLASS_STYLE[c].icon}</span> {c}</td>
+              <td className="py-0.5 text-center font-bold" style={{ color: CLASS_STYLE[c].color }}>{r.black.counts[c]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+  const moments = r && (
+    <div className="space-y-2">
+      <Card title="Critical moments">
+        <div className="space-y-1 text-[13px]">
+          {r.turningPoint !== undefined && <Moment label="Turning point" m={r.moves[r.turningPoint]} />}
+          {r.swings.slice(0, 5).map((s) => <Moment key={s.index} label={`Swing ${s.delta > 0 ? '+' : ''}${s.delta.toFixed(0)}%`} m={r.moves[s.index]} />)}
+          <div className="text-[12px] text-ink-500">Eval stability: {r.stability}/100</div>
+        </div>
+      </Card>
+    </div>
+  );
+  const byMove = r && (
+    <div className="text-[12.5px]">
+      {r.moves.map((m) => (
+        <button key={m.nodeId} data-cur={g.current === m.nodeId ? '' : undefined} onClick={() => goto(m.nodeId)} className={`grid w-full grid-cols-[40px_64px_96px_minmax(0,1fr)] items-center gap-2 rounded px-1 py-px text-left hover:bg-ink-850 ${g.current === m.nodeId ? 'bg-ink-800' : ''}`}>
+          <span className="text-ink-500">{Math.ceil(m.ply / 2)}{m.side === 'w' ? '.' : '…'}</span>
+          <b>{m.san}</b>
+          <span style={{ color: CLASS_STYLE[m.cls].color }}>{CLASS_STYLE[m.cls].icon} {m.cls}</span>
+          <span className="truncate text-ink-400">{formatScore(m.after)}{m.cls !== 'Best' && m.cls !== 'Book' && m.bestSan !== m.san ? ` · best ${m.bestSan} (${formatScore(m.before)})` : ''}{m.missedTactic ? ` · missed: ${m.missedTactic}` : ''}</span>
+        </button>
+      ))}
+    </div>
+  );
   return (
-    <div className="space-y-3">
-      <Card title="Game review" right={rv.status === 'running' ? `${rv.done}/${rv.total} positions` : ''}>
-        {rv.status === 'idle' && <div className="text-[13px] text-ink-300">Analyzes every move of the main line (depth from Settings). Load a PGN from the top bar or play a game first.<div className="mt-2"><Btn kind="primary" onClick={() => void startReview()}>Start review</Btn></div></div>}
-        {rv.status === 'running' && <div><div className="h-2 overflow-hidden rounded-full bg-ink-800"><div className="h-full bg-good transition-all" style={{ width: `${(rv.done / Math.max(1, rv.total)) * 100}%` }} /></div><div className="mt-2 flex justify-between text-[12px] text-ink-400"><span>Analyzing in the background. You can keep using the board.</span><Btn kind="ghost" onClick={cancelReview}>Cancel</Btn></div></div>}
+    <div className="flex h-full min-h-0 flex-col gap-2.5">
+      <Card className="shrink-0" title="Game review" right={rv.status === 'running' ? `${rv.done}/${rv.total} positions` : ''}>
+        {rv.status === 'idle' && <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-300"><span>Analyzes every move of the main line (depth from Settings). Open a saved game from the top bar, or play a game first.</span><Btn kind="primary" onClick={() => void startReview()}>Start review</Btn></div>}
+        {rv.status === 'running' && <div><div className="h-2 overflow-hidden rounded-full bg-ink-800"><div className="h-full bg-good transition-all" style={{ width: `${(rv.done / Math.max(1, rv.total)) * 100}%` }} /></div><div className="mt-1.5 flex items-center justify-between text-[12px] text-ink-400"><span>Analyzing in the background. You can keep using the board.</span><Btn kind="ghost" onClick={cancelReview}>Cancel</Btn></div></div>}
         {rv.status === 'error' && <div className="text-bad">{rv.error} <Btn onClick={() => void startReview()}>Retry</Btn></div>}
         {r && (
-          <>
-            {stale && <div className="mb-2 text-[12px] text-warn">The moves changed since this review. <Btn onClick={() => void startReview()}>Review again</Btn></div>}
-            <div className="grid grid-cols-2 gap-3">
-              {(['white', 'black'] as const).map((side) => {
-                const st = r[side];
-                return (
-                  <div key={side} className="rounded-xl bg-ink-850 p-3">
-                    <div className="text-[12px] uppercase tracking-wider text-ink-400">{side} · {g.tree.headers[side === 'white' ? 'White' : 'Black'] ?? ''}</div>
-                    <div className="text-3xl font-bold">{st.accuracy.toFixed(1)}<span className="text-base text-ink-400">% accuracy</span></div>
-                    <div className="text-[12px] text-ink-400">ACPL {st.acpl.toFixed(0)} · material lost to mistakes {st.materialLost}</div>
-                    <div className="mt-1 text-[12px]">{(['opening', 'middlegame', 'endgame'] as const).map((ph) => st.phaseAccuracy[ph] !== undefined && <span key={ph} className="mr-2">{ph} <b>{st.phaseAccuracy[ph]!.toFixed(0)}%</b></span>)}</div>
-                    <div className="mt-1 text-[12px] text-ink-300">Missed wins {st.missedWins} · missed mates {st.missedMates} · missed tactics {st.missedTactics}</div>
-                  </div>
-                );
-              })}
-            </div>
-            <table className="mt-3 w-full text-[13px]">
-              <tbody>
-                {ORDER.map((c) => (
-                  <tr key={c} className="border-b border-ink-800 last:border-0">
-                    <td className="py-0.5 text-center font-bold" style={{ color: CLASS_STYLE[c].color }}>{r.white.counts[c]}</td>
-                    <td className="py-0.5 text-center"><span className="font-semibold" style={{ color: CLASS_STYLE[c].color }}>{CLASS_STYLE[c].icon}</span> {c}</td>
-                    <td className="py-0.5 text-center font-bold" style={{ color: CLASS_STYLE[c].color }}>{r.black.counts[c]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
+          <div className="flex flex-wrap items-center gap-2 text-[13px]">
+            {stale ? <><span className="text-warn">The moves changed since this review.</span><Btn onClick={() => void startReview()}>Review again</Btn></>
+              : <><span className="text-ink-300">Done: {r.moves.length} moves analyzed.</span><Btn kind="primary" onClick={saveGame} title="Download the game with evals and move labels in the PGN">💾 Save analyzed game</Btn></>}
+          </div>
         )}
       </Card>
-      {r && <EvalGraph />}
       {r && (
-        <Card title="Critical moments">
-          <div className="space-y-1 text-[13px]">
-            {r.turningPoint !== undefined && <Moment label="Turning point" m={r.moves[r.turningPoint]} />}
-            {r.swings.map((s) => <Moment key={s.index} label={`Swing ${s.delta > 0 ? '+' : ''}${s.delta.toFixed(0)}%`} m={r.moves[s.index]} />)}
-            <div className="text-[12px] text-ink-500">Eval stability: {r.stability}/100</div>
+        // Everything at once (no tabs): summary + graph on the left, moments + every move on the right.
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-2.5">
+          <AutoFit className="h-full"><div className="space-y-2.5">{summary}<EvalGraph /></div></AutoFit>
+          <div className="flex min-h-0 min-w-0 flex-col gap-2.5">
+            <div className="shrink-0">{moments}</div>
+            <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-ink-800 bg-ink-900 px-3 py-2">
+              <header className="mb-1 flex shrink-0 justify-between text-[11px] font-semibold uppercase tracking-wider text-ink-400"><span>Move by move</span><span className="font-mono normal-case tracking-normal text-ink-500">click a move</span></header>
+              <FitPages className="min-h-0 flex-1" follow="[data-cur]" followKey={g.current}>{byMove}</FitPages>
+            </section>
           </div>
-        </Card>
-      )}
-      {r && (
-        <Card title="Move by move" right="click a move to see the board">
-          <div className="max-h-[420px] space-y-0.5 overflow-auto text-[13px] scroll-thin">
-            {r.moves.map((m) => (
-              <button key={m.nodeId} onClick={() => goto(m.nodeId)} className={`grid w-full grid-cols-[56px_80px_88px_1fr] items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-ink-850 ${g.current === m.nodeId ? 'bg-ink-800' : ''}`}>
-                <span className="text-ink-500">{Math.ceil(m.ply / 2)}{m.side === 'w' ? '.' : '…'}</span>
-                <b>{m.san}</b>
-                <span style={{ color: CLASS_STYLE[m.cls].color }}>{CLASS_STYLE[m.cls].icon} {m.cls}</span>
-                <span className="truncate text-ink-400">{formatScore(m.after)}{m.cls !== 'Best' && m.cls !== 'Book' && m.bestSan !== m.san ? ` · best ${m.bestSan} (${formatScore(m.before)})` : ''}{m.missedTactic ? ` · missed: ${m.missedTactic}` : ''}</span>
-              </button>
-            ))}
-          </div>
-        </Card>
+        </div>
       )}
     </div>
   );

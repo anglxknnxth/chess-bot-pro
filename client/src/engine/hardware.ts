@@ -14,7 +14,8 @@ export function detectHardware(): Hardware {
   const ua = nav.userAgent || '';
   const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
   const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (coarse && typeof innerWidth !== 'undefined' && innerWidth < 900);
-  const threads = mobile ? Math.max(1, Math.min(2, cores - 1)) : Math.max(1, Math.min(8, cores - 1));
+  // Half the cores: leaves room for the page itself, the helper engine and the browser (no UI lag).
+  const threads = mobile ? Math.max(1, Math.min(2, Math.floor(cores / 2))) : Math.max(1, Math.min(8, Math.floor(cores / 2)));
   let hash = 64;
   if (mobile) hash = memoryGb !== null && memoryGb >= 4 ? 32 : 16;
   else if (memoryGb === null) hash = 128;

@@ -23,7 +23,7 @@
   --font-mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
 }
 
-html, body, #root { height: 100%; }
+html, body, #root { height: 100%; overflow: hidden; }
 body { margin: 0; font-size: 14px; }
 
 /* ---------- Board theme: green / cream (user's pick) ---------- */
