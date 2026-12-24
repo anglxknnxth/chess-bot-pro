@@ -62,8 +62,8 @@ export function BestMoveCard() {
     ...cands.filter((c) => c.label === 'Mistake' || c.label === 'Losing').map((c) => `${moveText(fen, c.uci, words)}: ${c.label.toLowerCase()} (${formatScore(c.score)})`),
   ];
   return (
-    <Card title="Best next move" badge={<EngineBadge />} right={`depth ${depthLabel(best.depth)} · ${conf.level}`} className="border-[#2c5a40] bg-gradient-to-br from-[#15241c] to-ink-900">
-      <div className="grid gap-3 md:grid-cols-[150px_1fr_1fr]">
+    <Card title="Best next move" badge={<EngineBadge />} right={`depth ${depthLabel(best.depth)} · ${conf.level}`} className="@container border-[#2c5a40] bg-gradient-to-br from-[#15241c] to-ink-900">
+      <div className="grid grid-cols-[150px_minmax(0,1fr)] gap-3 @xl:grid-cols-[150px_1fr_1fr]">
         <div>
           <div className="text-[30px] font-bold leading-none">{best.san}</div>
           <div className="mt-1 text-[12.5px] leading-snug text-ink-200">{moveStep(fen, best.uci)?.words ?? `${best.piece} ${best.from} → ${best.to}`}</div>
@@ -92,7 +92,7 @@ export function BestMoveCard() {
           )}
           {!best.tactical.length && !best.positional.length && <div className="text-[13px] text-ink-300">Keeps the best balance the engine found; no single tactic.</div>}
         </div>
-        <div>
+        <div className="col-span-2 @xl:col-span-1">
           <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-400">Expected reply</div>
           {best.reply ? (
             <div className="text-[13px]">
@@ -103,7 +103,7 @@ export function BestMoveCard() {
           ) : <Empty>No reply: the game ends.</Empty>}
         </div>
       </div>
-      <div className="mt-2 grid gap-x-3 border-t border-ink-800 pt-2 text-[12.5px] md:grid-cols-2 [&_div]:truncate">
+      <div className="mt-2 grid gap-x-3 border-t border-ink-800 pt-2 text-[12.5px] @xl:grid-cols-2 [&_div]:truncate">
         <div>
           {safest && <div title="Safest continuation"><span className="text-good">Safest:</span> <b><Mv fen={fen} move={safest.uci} color={false} /></b> <span className="text-ink-500">({formatScore(safest.score)}, {safest.risk})</span></div>}
           {aggressive && <div title="Most aggressive continuation"><span className="text-warn">Most aggressive:</span> <b><Mv fen={fen} move={aggressive.uci} color={false} /></b> <span className="text-ink-500">({formatScore(aggressive.score)}, {aggressive.risk})</span></div>}
@@ -122,8 +122,8 @@ export function BestMoveCard() {
 function OpponentTurnCard({ best, cands, fen, depth, level, opp }: { best: Candidate; cands: Candidate[]; fen: string; depth: number; level: string; opp: ReturnType<typeof useOpponentTurn> }) {
   const canSwitch = switchedTurnFen(fen) !== null;
   return (
-    <Card title={`${opp.topName} to move (opponent)`} badge={<EngineBadge />} right={`depth ${depthLabel(depth)} · ${level}`} className="border-[#5a2c2c] bg-gradient-to-br from-[#241515] to-ink-900">
-      <div className="grid gap-3 md:grid-cols-[150px_1fr_1fr]">
+    <Card title={`${opp.topName} to move (opponent)`} badge={<EngineBadge />} right={`depth ${depthLabel(depth)} · ${level}`} className="@container border-[#5a2c2c] bg-gradient-to-br from-[#241515] to-ink-900">
+      <div className="grid grid-cols-[150px_minmax(0,1fr)] gap-3 @xl:grid-cols-[150px_1fr_1fr]">
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-wider text-bad">Their best move</div>
           <div className="text-[34px] font-bold leading-none">{best.san}</div>
@@ -142,7 +142,7 @@ function OpponentTurnCard({ best, cands, fen, depth, level, opp }: { best: Candi
             </div>
           ) : <Empty>No reply: the game ends after their move.</Empty>}
         </div>
-        <div className="text-[13px]">
+        <div className="col-span-2 text-[13px] @xl:col-span-1">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-400">Their other options</div>
           <ul className="mt-1 space-y-0.5">
             {cands.slice(1, 4).map((c) => <li key={c.uci} className="truncate"><b><Mv fen={fen} move={c.uci} color={false} /></b> <span className="font-mono text-ink-400">{formatScore(c.score)}</span>{c.reply && <span className="text-ink-500"> → your reply <MvAt fen={fen} moves={c.pv} i={1} color={false} /></span>}</li>)}

@@ -16,6 +16,8 @@ function resultOf(): string {
   const p = play.get();
   if (p.result) return /White wins/.test(p.result) ? '1-0' : /Black wins/.test(p.result) ? '0-1' : /Draw/i.test(p.result) ? '1/2-1/2' : '*';
   const { tree } = game.get();
+  // A resignation or agreed draw saved with the game (Resign button).
+  if (tree.headers.Result && tree.headers.Result !== '*') return tree.headers.Result;
   const line = mainlineFrom(tree, tree.root);
   const c = new Chess(tree.nodes[line[line.length - 1]].fen);
   if (c.isCheckmate()) return c.turn() === 'w' ? '0-1' : '1-0';
@@ -38,7 +40,6 @@ function buildPgn(): { pgn: string; analyzed: boolean } {
     headers.White = p.userColor === 'w' ? 'You' : bot;
     headers.Black = p.userColor === 'b' ? 'You' : bot;
     if (p.tc) headers.TimeControl = `${Math.round(p.tc.initialMs / 1000)}+${Math.round(p.tc.incMs / 1000)}`;
-    if (p.result) headers.Termination = p.result;
   }
   const rv = reviewState.get();
   const notes: Record<number, string> = {};

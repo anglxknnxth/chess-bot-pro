@@ -13,13 +13,15 @@ npm run dev        # web on http://localhost:5190, API on 5191
 
 Open http://localhost:5190.
 
-Optional Claude features ("📷 Image" and "Explain this position"):
+Optional Claude features ("📸 Screenshot" / "📷 Image" and "Explain this position"):
 
 ```bash
 ant auth login     # or put ANTHROPIC_API_KEY=... in .env (copy .env.example)
 ```
 
-Then restart `npm run dev`. Without credentials those two buttons show a "needs key" note. Everything else works offline.
+Then restart `npm run dev`. Without credentials those buttons show a "needs key" note. Everything else works offline.
+
+📸 Screenshot asks the browser to share a screen, window or tab, takes one picture and stops sharing right away; nothing keeps watching. Ctrl+V with a screenshot in the clipboard (Win+Shift+S) does the same. A high-confidence read goes straight to the analysis; otherwise the board editor opens so you can check it. If the board is small in the picture, drag a box around it and read that part. Each read is one paid Claude call.
 
 Other scripts: `npm run build` (type check + production build to `dist/`), `npm run check` (type check only).
 
@@ -39,6 +41,7 @@ Other scripts: `npm run build` (type check + production build to `dist/`), `npm 
 | Move safety check before a move is played (Blunder, Mistake, Inaccuracy, Brilliant…) | Analyze, "Confirm moves" |
 | Future simulator: branch lines several moves ahead and compare them | Analyze |
 | Smart thinking indicator and engine diagnostics | Hover "AI is analyzing" in the status strip |
+| Resign or agree a draw before mate: saves the result in the game (and the PGN), then shows the summary. A bot game shows your accuracy, mistake counts and biggest mistake right in the Game over card | Resign under the board |
 | Save game: downloads a .pgn, then analyzes it in Review. After a review the file also carries evals and move labels. Open game loads a .pgn and analyzes it | 💾 / 📂 in the top bar |
 | Play vs Bot with clocks, six opponent styles, levels, hints, time advice | Play vs Bot |
 | Game review: accuracy, ACPL, move classes, phases, turning points, eval graph (click to jump) | Review |

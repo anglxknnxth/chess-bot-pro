@@ -1,5 +1,5 @@
 // Top bar: title, engine status, mode tabs, FEN input, PGN / image import, copy, setup, settings.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { poolInfo, retryEngines } from '../engine/pool';
 import { game, loadFen, loadPgnText, setMode, toast, switchedTurnFen, type Mode } from '../game/state';
@@ -12,6 +12,7 @@ import { learn } from '../learn/mistakes';
 import { isDue } from '../learn/trainer';
 import { toggleHelp } from './shortcutsHelp';
 import { SetupEditor } from './setupEditor';
+import { captureScreen, captureError, clipboardImage, fileToDataUrl, prepareImage, type Region } from '../lib/capture';
 
 const MODES: { id: Mode; label: string }[] = [
   { id: 'analyze', label: 'Analyze' },
@@ -29,6 +30,26 @@ export function TopBar() {
   const [fenText, setFenText] = useState(fen);
   const [err, setErr] = useState('');
   const [modal, setModal] = useState<'' | 'pgn' | 'image' | 'settings'>('');
+  // A screenshot taken or pasted, handed to the board reader.
+  const [shot, setShot] = useState('');
+  const openReader = (img: string) => { setShot(img); setModal('image'); };
+  const takeShot = async () => {
+    try {
+      openReader(await captureScreen());
+    } catch (e) {
+      toast(captureError(e), 'warn');
+    }
+  };
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const f = clipboardImage(e);
+      if (!f) return;
+      e.preventDefault();
+      void fileToDataUrl(f).then(openReader);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
   useEffect(() => setFenText(fen), [fen]);
   const engineChip = info.live === 'ready'
     ? <span className="whitespace-nowrap rounded-full bg-[#1d3a2a] px-2.5 py-1 text-[12px] text-good" title={`${info.name}${info.note ? `. ${info.note}` : ''}`}>● Stockfish 19 · {info.build.includes('lite') ? 'Lite' : 'Full'} · {info.threads} thread{info.threads === 1 ? '' : 's'}</span>
@@ -61,14 +82,15 @@ export function TopBar() {
         <Btn onClick={saveGame} title="Save game: download it as a .pgn file, then analyze it in Game Review" kind="primary">💾<span className="hidden min-[1400px]:inline"> Save game</span></Btn>
         <label className="cursor-pointer rounded-lg border border-ink-700 bg-ink-800 px-2.5 py-1.5 text-[13px] leading-none text-ink-200 hover:bg-ink-700" title="Open a saved .pgn and analyze it in Game Review">📂<span className="hidden min-[1400px]:inline"> Open game</span><input type="file" accept=".pgn,.txt" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openGameFile(f); }} /></label>
         <Btn onClick={() => setModal('pgn')} title="Import or export PGN text">PGN</Btn>
-        <Btn onClick={() => setModal('image')} title="Read a board from a screenshot">📷<span className="hidden min-[1400px]:inline"> Image</span></Btn>
+        <Btn onClick={() => void takeShot()} title="Screenshot: pick the window or screen with the board. One picture is taken and read into the board. Ctrl+V a screenshot works too.">📸<span className="hidden min-[1400px]:inline"> Screenshot</span></Btn>
+        <Btn onClick={() => setModal('image')} title="Read a board from an image file">📷<span className="hidden min-[1400px]:inline"> Image</span></Btn>
         <Btn onClick={() => game.set({ setupOpen: true })} title="Set up any position">✎<span className="hidden min-[1400px]:inline"> Edit board</span></Btn>
         <Btn onClick={toggleHelp} title="Keyboard shortcuts (?)">?</Btn>
         <Btn onClick={() => setModal('settings')} title="Settings">⚙</Btn>
       </div>
       
       {modal === 'pgn' && <PgnModal onClose={() => setModal('')} />}
-      {modal === 'image' && <ImageModal onClose={() => setModal('')} />}
+      {modal === 'image' && <ImageModal initial={shot} onClose={() => { setModal(''); setShot(''); }} />}
       {modal === 'settings' && <SettingsModal onClose={() => setModal('')} />}
       {g.setupOpen && <SetupEditor />}
     </header>
@@ -105,27 +127,28 @@ function PgnModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function ImageModal({ onClose }: { onClose: () => void }) {
+function ImageModal({ onClose, initial }: { onClose: () => void; initial?: string }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [preview, setPreview] = useState('');
-  const upload = async (file: File) => {
+  // Drag on the picture to pick just the board, then read that part again.
+  const [sel, setSel] = useState<Region | null>(null);
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const read = async (src: string, region?: Region) => {
     setMsg('');
-    const data = await new Promise<string>((res) => {
-      const r = new FileReader();
-      r.onload = () => res(String(r.result));
-      r.readAsDataURL(file);
-    });
-    setPreview(data);
     setBusy(true);
     try {
-      const res = await fetch('/api/readBoard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: data }) });
+      const image = await prepareImage(src, region);
+      const res = await fetch('/api/readBoard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }) });
       const out = await res.json();
       if (!res.ok) throw new Error(out.error || `Server error ${res.status}`);
       if (out.unclear) {
-        setMsg(`The image is not clear enough: ${out.reason}. Please upload a clearer, straight-on screenshot of the whole board.`);
+        setMsg(`The board is not clear enough: ${out.reason}. Drag a box around just the board below, or use a clearer, straight-on screenshot.`);
         return;
       }
+      // A bot game in progress would be replaced: end it first.
+      if (play.get().active) stopGame();
+      if (game.get().mode !== 'analyze') setMode('analyze');
       // Match the screenshot's rotation. If the turn was not visible, assume the side at the bottom is to move.
       const orientation = out.whiteAtBottom === false ? 'black' : 'white';
       game.set({ orientation });
@@ -137,8 +160,13 @@ function ImageModal({ onClose }: { onClose: () => void }) {
         game.set({ setupOpen: true });
         return;
       }
-      toast(`Board read (${out.confidence} confidence)${out.turnKnown === false ? ', side to move guessed as the bottom side' : ''}. Check it before trusting the analysis.`, 'warn');
-      game.set({ setupOpen: true });
+      const guessed = out.turnKnown === false ? `, ${orientation === 'white' ? 'White' : 'Black'} (bottom) to move` : '';
+      // High confidence goes straight to the analysis; otherwise the board editor opens to check it.
+      if (out.confidence === 'high') toast(`Board read${guessed}. If a piece looks wrong, fix it with ✎ Edit board.`, 'good');
+      else {
+        toast(`Board read (${out.confidence} confidence)${guessed}. Check every square, then press Done.`, 'warn');
+        game.set({ setupOpen: true });
+      }
       onClose();
     } catch (e) {
       setMsg((e as Error).message.includes('Failed to fetch') ? 'The local API server is not running (npm run dev starts it).' : (e as Error).message);
@@ -146,14 +174,56 @@ function ImageModal({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   };
+  const start = (src: string) => {
+    setPreview(src);
+    setSel(null);
+    void read(src);
+  };
+  // Read each handed-in screenshot once (React runs effects twice in dev; each read is a paid call).
+  const handled = useRef('');
+  useEffect(() => {
+    if (!initial || handled.current === initial) return;
+    handled.current = initial;
+    start(initial);
+  }, [initial]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shoot = async () => {
+    try {
+      start(await captureScreen());
+    } catch (e) {
+      setMsg(captureError(e));
+    }
+  };
+  const at = (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+  };
   return (
-    <Modal title="Read a board from an image" onClose={onClose}>
-      <p className="text-[13px] text-ink-300">Upload a screenshot or photo of a chessboard. Claude reads the pieces into a FEN, then the board editor opens so you can check every square before analysis. Needs <code className="text-ink-100">ANTHROPIC_API_KEY</code> in <code className="text-ink-100">.env</code>.</p>
-      <label className="mt-3 block cursor-pointer rounded-xl border-2 border-dashed border-ink-700 p-6 text-center text-ink-400 hover:border-ink-500">
-        {busy ? 'Reading the board…' : 'Click to choose an image'}
-        <input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
-      </label>
-      {preview && <img src={preview} alt="Uploaded board" className="mx-auto mt-3 max-h-60 rounded-lg" />}
+    <Modal title="Read a board from a screenshot" onClose={onClose} wide>
+      <p className="text-[13px] text-ink-300">Take a screenshot (you pick the window or screen; one picture is taken, nothing keeps watching), paste one with <b>Ctrl+V</b>, or choose an image file. Claude reads the pieces, then the engine finds the best move for the side at the bottom. Needs <code className="text-ink-100">ant auth login</code> or <code className="text-ink-100">ANTHROPIC_API_KEY</code> in <code className="text-ink-100">.env</code>.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Btn kind="primary" onClick={() => void shoot()} disabled={busy}>📸 Take screenshot</Btn>
+        <label className={`cursor-pointer rounded-lg border border-ink-700 bg-ink-800 px-2.5 py-1.5 text-[13px] leading-none text-ink-200 hover:bg-ink-700 ${busy ? 'pointer-events-none opacity-40' : ''}`}>
+          Choose image
+          <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void fileToDataUrl(f).then(start); }} />
+        </label>
+        <span className="text-[12px] text-ink-500">or Ctrl+V a screenshot (Win+Shift+S)</span>
+        {busy && <span className="pulse-dot text-[13px] text-warn">Reading the board…</span>}
+      </div>
+      {preview && (
+        <div className="mt-3">
+          <div className="relative mx-auto w-fit cursor-crosshair select-none"
+            onMouseDown={(e) => { if (busy) return; const p = at(e); setDrag(p); setSel({ x: p.x, y: p.y, w: 0, h: 0 }); }}
+            onMouseMove={(e) => { if (!drag) return; const p = at(e); setSel({ x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y) }); }}
+            onMouseUp={() => { setDrag(null); if (sel && (sel.w < 0.03 || sel.h < 0.03)) setSel(null); }}
+            onMouseLeave={() => setDrag(null)}>
+            <img src={preview} alt="Screenshot to read" draggable={false} className="block max-h-[46vh] max-w-full rounded-lg" />
+            {sel && <div className="pointer-events-none absolute border-2 border-good bg-good/10" style={{ left: `${sel.x * 100}%`, top: `${sel.y * 100}%`, width: `${sel.w * 100}%`, height: `${sel.h * 100}%` }} />}
+          </div>
+          <div className="mt-2 flex items-center justify-center gap-2 text-[12px] text-ink-400">
+            {sel && sel.w >= 0.03 ? <><Btn kind="primary" disabled={busy} onClick={() => void read(preview, sel)}>Read the selected part</Btn><Btn kind="ghost" onClick={() => setSel(null)}>Clear box</Btn></> : <span>Wrong board or too small? Drag a box around just the board, then read it again.</span>}
+          </div>
+        </div>
+      )}
       {msg && <div className="mt-3 text-[13px] text-warn">{msg}</div>}
     </Modal>
   );

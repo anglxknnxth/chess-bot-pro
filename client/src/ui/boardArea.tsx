@@ -5,7 +5,8 @@ import type { Key } from 'chessground/types';
 import { useStore } from '../lib/store';
 import { settings } from '../lib/settings';
 import { game, tryMove, undo, redo, toStart, toEnd, flip, goto, promote, removeFrom, newGameFrom } from '../game/state';
-import { play } from '../game/play';
+import { play, resign } from '../game/play';
+import { endGame, gameStatus, ENDINGS, type Ending } from '../game/endGame';
 import { reviewState } from '../game/reviewState';
 import { insights } from '../analysis/insights';
 import { positional } from '../analysis/positional';
@@ -19,7 +20,7 @@ import { EvalBar } from './evalBar';
 import { EvalGraph } from './evalGraph';
 import { hoverMove, toggleWords, moveHover, useWords } from './moveText';
 import { moveStep } from '../analysis/notation';
-import { Btn, PieceIcon, FitPages } from './kit';
+import { Btn, PieceIcon, FitPages, Modal } from './kit';
 import { useCurrent, useLive, useCandidates, useOpponentTurn } from './hooks';
 import { train, trainMove, hidesEngine, currentMistake } from '../learn/trainer';
 import { toast } from '../game/state';
@@ -58,7 +59,7 @@ export function BoardArea() {
   const opp = useOpponentTurn();
   const tr = useStore(train);
   const inTrain = g.mode === 'train';
-  const hideEngine = (g.mode === 'play' && pl.active && !pl.hints) || (inTrain && hidesEngine(tr.status));
+  const hideEngine = (g.mode === 'play' && pl.active && !pl.result && !pl.hints) || (inTrain && hidesEngine(tr.status));
   const hov = useStore(hoverMove);
 
   const shapes = useMemo<DrawShape[]>(() => {
@@ -155,7 +156,10 @@ export function BoardArea() {
         </div>
       </div>
       <Captured board={board} />
-      {!hideEngine && <EvalGraph mini />}
+      <div className="relative shrink-0">
+        <div className={hideEngine ? 'invisible' : ''} inert={hideEngine}><EvalGraph mini /></div>
+        {hideEngine && <div className="absolute inset-0 rounded-xl border border-dashed border-ink-700" title="The evaluation graph is hidden with the engine" />}
+      </div>
       <div className="flex shrink-0 flex-wrap gap-1 [&>button]:px-[7px] [&>button]:py-1 [&>button]:text-[12px]">
         <Btn onClick={() => { newGameFrom(); toast('New game'); }} title="Restart from the start position">⟲</Btn>
         <Btn onClick={toStart} title="First move (↑)">⏮</Btn>
@@ -167,10 +171,77 @@ export function BoardArea() {
         <Btn active={s.confirmMoves} onClick={() => settings.set({ confirmMoves: !s.confirmMoves })} title="Check every move before it is played">✓ Confirm</Btn>
         <Btn onClick={() => settings.set({ arrows: s.arrows >= 3 ? 0 : s.arrows + 1 })} title="Number of engine arrows">↗ {s.arrows}</Btn>
         <Btn active={s.showThreatArrows} onClick={() => settings.set({ showThreatArrows: !s.showThreatArrows })} title="Show the opponent's ideas (threats) as red arrows">Ideas</Btn>
+        <ResignButton />
         <Btn active={s.moveWords} onClick={toggleWords} title={s.moveWords ? 'Moves in words ("White knight to f3"). Click for notation ("Nf3"). Key: W' : 'Show moves in plain words ("White knight to f3") instead of "Nf3". Key: W'}>Aa Words</Btn>
       </div>
       <MoveList />
     </div>
+  );
+}
+
+/** White flag (an SVG: the flag emoji does not draw well on Windows). */
+function Flag() {
+  return (
+    <svg viewBox="0 0 16 16" className="inline-block h-3.5 w-3.5 -translate-y-px align-middle" aria-hidden="true">
+      <path d="M3 1.5v13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M3.8 2.2c2.4-1.2 4.2 1.1 6.6 0 .8-.4 1.6-.4 2.4 0v6.2c-.8-.4-1.6-.4-2.4 0-2.4 1.1-4.2-1.2-6.6 0z" fill="currentColor" opacity=".85" />
+    </svg>
+  );
+}
+
+/** Resign or agree a draw, then see the summary. In a bot game it resigns for you. */
+function ResignButton() {
+  const mode = useStore(game, (x) => x.mode);
+  const active = useStore(play, (x) => x.active);
+  const result = useStore(play, (x) => x.result);
+  const [open, setOpen] = useState(false);
+  const inGame = mode === 'play' && active && !result;
+  const usable = mode === 'analyze' || inGame;
+  const click = () => {
+    if (inGame) {
+      if (confirm('Resign this game? You will get the summary right after.')) resign();
+    } else setOpen(true);
+  };
+  return (
+    <>
+      <Btn onClick={click} disabled={!usable} title={usable ? 'Resign or agree a draw: saves the result and shows the game summary' : 'Resign works in Analyze and during a bot game'}><Flag /> Resign</Btn>
+      {open && <EndGameModal onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function EndGameModal({ onClose }: { onClose: () => void }) {
+  const orientation = useStore(game, (x) => x.orientation);
+  const you = orientation === 'white' ? 'w' : 'b';
+  const st = gameStatus();
+  const pick = (e: Ending | 'summary') => { onClose(); endGame(e); };
+  const options: { e: Ending; icon: ReactNode; label: string }[] = [
+    { e: you, icon: <Flag />, label: `${you === 'w' ? 'White' : 'Black'} resigned (you, bottom side)` },
+    { e: you === 'w' ? 'b' : 'w', icon: <Flag />, label: `${you === 'w' ? 'Black' : 'White'} resigned (opponent)` },
+    { e: 'draw', icon: '🤝', label: 'Draw agreed' },
+  ];
+  return (
+    <Modal title="End the game" onClose={onClose}>
+      {!st.moves ? <div className="text-[13px] text-ink-300">No moves yet. Play or load a game first.</div>
+        : st.over ? (
+          <div className="space-y-3 text-[13px] text-ink-300">
+            <div>This game is already over on the board, so there is nothing to resign.</div>
+            <Btn kind="primary" onClick={() => pick('summary')}>Show the summary</Btn>
+          </div>
+        ) : (
+          <div className="space-y-3 text-[13px]">
+            <div className="text-ink-300">Who resigned? The result is saved with the game ({st.moves} moves), then you get the summary: accuracy, mistakes and the key moments.</div>
+            <div className="grid gap-2">
+              {options.map((o) => (
+                <button key={o.e} onClick={() => pick(o.e)} className="flex items-center justify-between rounded-xl border border-ink-700 bg-ink-850 px-3 py-2.5 text-left hover:border-ink-500 hover:bg-ink-800">
+                  <span><span className="mr-2">{o.icon}</span>{o.label}</span>
+                  <span className="font-mono text-ink-400">{ENDINGS[o.e].winner} {o.e === 'draw' ? '½-½' : ENDINGS[o.e].result}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+    </Modal>
   );
 }
 
@@ -237,11 +308,12 @@ function MoveList() {
   renderLine(tree.root, items, 0);
   return (
     <div className={`shrink-0 rounded-xl border border-ink-800 bg-ink-900 px-2 py-1 leading-6 ${words ? 'text-[12.5px]' : 'font-mono text-[13px]'}`}>
+      {/* Same height with or without moves, so the board keeps its size after the first move. */}
       {items.length ? (
         <FitPages className="h-[76px]" follow="[data-cur]" followKey={`${g.current}|${items.length}`}>
           <div className="flex flex-wrap items-center gap-x-0.5">{items}</div>
         </FitPages>
-      ) : <div className="h-6 text-ink-500">No moves yet. Drag a piece or click a square to move.</div>}
+      ) : <div className="h-[76px] text-ink-500">No moves yet. Drag a piece or click a square to move.</div>}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { chessAt } from './tree';
 import { startReview } from './reviewState';
 import { playSound } from '../lib/sound';
 import { analyzeFen } from '../analysis/moveCheck';
-import { predict, sample, botStrength, type Profile } from '../analysis/opponents';
+import { predict, sample, botStrength, PROFILES, type Profile } from '../analysis/opponents';
 
 export interface PlayState {
   active: boolean;
@@ -94,8 +94,23 @@ function addIncrement(side: 'w' | 'b') {
   if (p.tc) play.set({ clocks: { ...p.clocks, [side]: p.clocks[side] + p.tc.incMs } });
 }
 
+/** Short PGN-style ending: "White resigned", "Checkmate", "Stalemate"... */
+function termination(result: string, user: 'w' | 'b') {
+  if (/you resigned/.test(result)) return `${user === 'w' ? 'White' : 'Black'} resigned`;
+  if (/^Checkmate/.test(result)) return 'Checkmate';
+  if (/on time/.test(result)) return 'Won on time';
+  const t = result.replace(/\.$/, '').replace(/^Draw( by|:)\s*/, '');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 function finish(result: string) {
   play.set({ result, botThinking: false });
+  // Keep the result and the players in the game itself, so Review and the saved PGN show them.
+  const p = play.get();
+  const s = game.get();
+  const bot = `Chess AI Pro bot (${PROFILES.find((x) => x.id === p.profile)?.name ?? p.profile}, level ${p.level})`;
+  const res = /White wins/.test(result) ? '1-0' : /Black wins/.test(result) ? '0-1' : /^Draw/.test(result) ? '1/2-1/2' : '*';
+  game.set({ tree: { ...s.tree, headers: { ...s.tree.headers, Result: res, Termination: termination(result, p.userColor), White: p.userColor === 'w' ? 'You' : bot, Black: p.userColor === 'b' ? 'You' : bot } } });
   if (ticker) clearInterval(ticker);
   ticker = null;
   botAbort?.abort();

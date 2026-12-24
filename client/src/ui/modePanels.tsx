@@ -19,6 +19,8 @@ import { Mv, useWords } from './moveText';
 import { learn, gameId } from '../learn/mistakes';
 import { practiceGame } from '../learn/trainer';
 import { moveText } from '../analysis/notation';
+import { resultText } from '../game/endGame';
+import type { Color } from '../analysis/board';
 
 const TCS: { label: string; tc: PlayState['tc'] }[] = [
   { label: 'No clock', tc: null },
@@ -59,6 +61,49 @@ export function PlayPanel() {
           </div>
         </Card>
       ) : <LiveGame />}
+    </div>
+  );
+}
+
+const BAD: MoveClass[] = ['Blunder', 'Mistake', 'Miss', 'Inaccuracy'];
+const PLURAL = { Blunder: 'blunders', Mistake: 'mistakes', Inaccuracy: 'inaccuracies' } as const;
+
+/** Short summary of a finished game for your side: made from the background review. */
+function GameSummary({ side }: { side: Color }) {
+  const rv = useStore(reviewState);
+  const g = useStore(game);
+  const fresh = rv.forKey === reviewKey();
+  if (!fresh || rv.status === 'idle') return <div className="mt-1 text-[12px] text-ink-500">Too short for a summary.</div>;
+  if (rv.status === 'error') return <div className="mt-1 text-[12px] text-bad">{rv.error}</div>;
+  if (rv.status === 'running' || !rv.review) {
+    return (
+      <div className="mt-2">
+        <div className="h-1.5 overflow-hidden rounded-full bg-ink-800"><div className="h-full bg-good transition-all" style={{ width: `${(rv.done / Math.max(1, rv.total)) * 100}%` }} /></div>
+        <div className="mt-1 text-[12px] text-ink-400">Making your summary… {rv.done}/{rv.total} positions</div>
+      </div>
+    );
+  }
+  const r = rv.review;
+  const me = side === 'w' ? r.white : r.black;
+  const them = side === 'w' ? r.black : r.white;
+  const worst = r.moves.filter((m) => m.side === side && BAD.includes(m.cls)).sort((a, b) => b.winLoss - a.winLoss)[0];
+  const good = me.counts.Brilliant + me.counts.Best + me.counts.Excellent + me.counts.Good + me.counts.Book;
+  const fenBefore = (id: number) => { const n = g.tree.nodes[id]; return n?.parent != null ? g.tree.nodes[n.parent].fen : ''; };
+  return (
+    <div className="mt-2 space-y-1.5 text-[13px]">
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-lg bg-ink-850 px-2.5 py-1.5"><div className="text-[11px] uppercase tracking-wider text-ink-400">You</div><b className="text-xl">{me.accuracy.toFixed(1)}%</b> <span className="text-[11px] text-ink-500">accuracy</span></div>
+        <div className="rounded-lg bg-ink-850 px-2.5 py-1.5"><div className="text-[11px] uppercase tracking-wider text-ink-400">Bot</div><b className="text-xl">{them.accuracy.toFixed(1)}%</b> <span className="text-[11px] text-ink-500">accuracy</span></div>
+      </div>
+      <div className="flex flex-wrap gap-x-3 text-[12px]">
+        {(['Blunder', 'Mistake', 'Inaccuracy'] as const).map((c) => <span key={c}><b style={{ color: CLASS_STYLE[c].color }}>{CLASS_STYLE[c].icon} {me.counts[c]}</b> {me.counts[c] === 1 ? c.toLowerCase() : PLURAL[c]}</span>)}
+        <span title="Best, excellent, good and book moves"><b style={{ color: CLASS_STYLE.Best.color }}>{CLASS_STYLE.Best.icon} {good}</b> good {good === 1 ? 'move' : 'moves'}</span>
+      </div>
+      {worst ? (
+        <div className="text-[12.5px] text-ink-300">
+          Biggest mistake: move {Math.ceil(worst.ply / 2)}, <b className="cursor-pointer hover:underline" onClick={() => goto(worst.nodeId)}>{fenBefore(worst.nodeId) ? <Mv fen={fenBefore(worst.nodeId)} move={worst.uci} color={false} /> : worst.san}</b> <span style={{ color: CLASS_STYLE[worst.cls].color }}>({worst.cls.toLowerCase()}, -{worst.winLoss.toFixed(0)}% win chance)</span>. Best was <b>{fenBefore(worst.nodeId) ? <Mv fen={fenBefore(worst.nodeId)} move={worst.bestUci} color={false} /> : worst.bestSan}</b>.
+        </div>
+      ) : <div className="text-[12.5px] text-good">No mistakes from you. Clean game!</div>}
     </div>
   );
 }
@@ -105,7 +150,17 @@ function LiveGame() {
   return (
     <>
       <div className="space-y-2"><Clock c={top} turn={turn} /><Clock c={userColor} turn={turn} /></div>
-      {result && <Card title="Game over"><div className="text-lg font-semibold">{result}</div><div className="mt-2 flex gap-2"><Btn kind="primary" onClick={saveGame} title="Download the game as .pgn, then analyze it in Game Review">💾 Save & analyze</Btn><Btn onClick={() => { setMode('review'); void startReview(); }}>Review only</Btn><Btn onClick={stopGame}>New game setup</Btn></div></Card>}
+      {result && (
+        <Card title="Game over">
+          <div className="text-lg font-semibold">{result}</div>
+          <GameSummary side={userColor} />
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Btn kind="primary" onClick={() => { setMode('review'); void startReview(); }} title="Every move with its label, the graph and the critical moments">Open full review</Btn>
+            <Btn onClick={saveGame} title="Download the game as .pgn (with evals and labels once the summary is done)">💾 Save game</Btn>
+            <Btn onClick={stopGame}>New game setup</Btn>
+          </div>
+        </Card>
+      )}
       {advice && (
         <Card title="Time management">
           <div className={`text-[13px] ${advice.pressure ? 'text-bad' : ''}`}>{advice.text}</div>
@@ -203,6 +258,7 @@ export function ReviewDashboard() {
         {rv.status === 'idle' && <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-300"><span>Analyzes every move of the main line (depth from Settings). Open a saved game from the top bar, or play a game first.</span><Btn kind="primary" onClick={() => void startReview()}>Start review</Btn></div>}
         {rv.status === 'running' && <div><div className="h-2 overflow-hidden rounded-full bg-ink-800"><div className="h-full bg-good transition-all" style={{ width: `${(rv.done / Math.max(1, rv.total)) * 100}%` }} /></div><div className="mt-1.5 flex items-center justify-between text-[12px] text-ink-400"><span>Analyzing in the background. You can keep using the board.</span><Btn kind="ghost" onClick={cancelReview}>Cancel</Btn></div></div>}
         {rv.status === 'error' && <div className="text-bad">{rv.error} <Btn onClick={() => void startReview()}>Retry</Btn></div>}
+        {resultText(g.tree.headers) && <div className="mb-1.5 text-[13px]"><span className="text-ink-400">Result:</span> <b>{resultText(g.tree.headers)}</b></div>}
         {r && (
           <div className="flex flex-wrap items-center gap-2 text-[13px]">
             {stale ? <><span className="text-warn">The moves changed since this review.</span><Btn onClick={() => void startReview()}>Review again</Btn></>

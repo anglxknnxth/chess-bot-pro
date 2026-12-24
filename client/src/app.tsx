@@ -59,7 +59,7 @@ function AnalyzeColumn() {
 export function App() {
   const mode = useStore(game, (s) => s.mode);
   const toast = useStore(game, (s) => s.toast);
-  const pl = { active: useStore(play, (p) => p.active), hints: useStore(play, (p) => p.hints) };
+  const pl = { active: useStore(play, (p) => p.active), hints: useStore(play, (p) => p.hints), result: useStore(play, (p) => p.result) };
   const trainStatus = useStore(train, (t) => t.status);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -91,12 +91,20 @@ export function App() {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
-  const showEngine = !(mode === 'play' && pl.active && !pl.hints) && !(mode === 'train' && hidesEngine(trainStatus));
+  const showEngine = !(mode === 'play' && pl.active && !pl.result && !pl.hints) && !(mode === 'train' && hidesEngine(trainStatus));
   return (
     // One screen, no scrolling: top bar, status strip, then the board column and the panel column.
     <div className="flex h-full flex-col overflow-hidden">
       <TopBar />
-      {showEngine && <div className="shrink-0 px-3 pt-2"><StatusStrip /></div>}
+      {/* The strip always keeps its place, so the board never changes size when the engine hides or comes back. */}
+      <div className="relative shrink-0 px-3 pt-2">
+        <div className={showEngine ? '' : 'invisible'} inert={!showEngine}><StatusStrip /></div>
+        {!showEngine && (
+          <div className="absolute inset-x-3 bottom-0 top-2 flex items-center justify-center rounded-xl border border-dashed border-ink-700 bg-ink-900 text-[13px] text-ink-400">
+            {mode === 'train' ? 'Engine hidden while you solve. It comes back after you answer.' : 'Hints are off during the game. Turn them on in the game panel.'}
+          </div>
+        )}
+      </div>
       <main className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 overflow-hidden p-3">
         <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
           <BoardArea />
