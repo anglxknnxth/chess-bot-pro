@@ -5,7 +5,7 @@ import { type Score, winPercent, forSide, type Side } from '../engine/score';
 import { analyzeFen, terminalScore } from './moveCheck';
 import { classify, moveAccuracy, type MoveClass } from './classify';
 import { Board } from './board';
-import { tagMove, tagLine } from './tactics';
+import { tagMove, tagLine, type TacticKind } from './tactics';
 import { phaseOf, type Phase } from './endgame';
 import { isBookPosition } from './openings';
 import { uciLineToSan } from './notation';
@@ -27,6 +27,7 @@ export interface ReviewedMove {
   bestLine: string[];
   phase: Phase;
   missedTactic?: string;
+  missedKind?: TacticKind;
   materialLost: number;
 }
 
@@ -84,9 +85,13 @@ export async function reviewGame(rootFen: string, moves: ReviewInput[], depth: n
     const c = classify({ mover: side, best, after, played: m.uci, bestMove: bestUci, sacrifice: tags.some((t) => t.kind === 'sacrifice'), book });
     // Missed tactic: the best line had a real tactic and the move played lost ground.
     let missedTactic: string | undefined;
+    let missedKind: TacticKind | undefined;
     if (bestUci !== m.uci && c.winLoss >= 10 && snap?.lines[0]) {
       const t = tagLine(fens[i], snap.lines[0].pv, 3).find((x) => x.ply === 0 && !['check', 'threat'].includes(x.kind));
-      if (t) missedTactic = t.text;
+      if (t) {
+        missedTactic = t.text;
+        missedKind = t.kind;
+      }
     }
     // Material lost over the next few plies (for mistakes)
     let materialLost = 0;
@@ -100,7 +105,7 @@ export async function reviewGame(rootFen: string, moves: ReviewInput[], depth: n
       accuracy: moveAccuracy(c.winLoss), before: best, after, bestUci,
       bestSan: uciLineToSan(fens[i], [bestUci])[0] ?? bestUci,
       bestLine: snap?.lines[0] ? uciLineToSan(fens[i], snap.lines[0].pv.slice(0, 6)) : [],
-      phase: phaseOf(board, m.ply), missedTactic, materialLost,
+      phase: phaseOf(board, m.ply), missedTactic, missedKind, materialLost,
     };
   });
   const wins = evals.map((e) => winPercent(e));

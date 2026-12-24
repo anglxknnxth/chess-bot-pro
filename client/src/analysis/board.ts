@@ -293,8 +293,4 @@ export function squareColor(i: number): 'light' | 'dark' {
 
 export const dist = (a: number, b: number) => Math.max(Math.abs(fileOf(a) - fileOf(b)), Math.abs(rankOf(a) - rankOf(b)));
 
-export function pieceLabel(p: Pc, i: number) {
-  return `${p.role === 'p' ? 'pawn' : ROLE_NAME[p.role]} on ${sqName(i)}`;
-}
-
 export { step };

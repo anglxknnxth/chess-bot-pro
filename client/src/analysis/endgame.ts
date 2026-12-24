@@ -15,7 +15,7 @@ export interface EndgameInfo {
   keySquares: string[];
 }
 
-export function nonPawnMaterial(board: Board, c: Color) {
+function nonPawnMaterial(board: Board, c: Color) {
   return board.pieces(c).reduce((s, i) => {
     const r = board.sq[i]!.role;
     return s + (r === 'p' || r === 'k' ? 0 : VALUE[r]);
@@ -114,4 +114,33 @@ export function endgameInfo(board: Board, ply: number): EndgameInfo {
     }
   }
   return info;
+}
+
+/**
+ * Triangulation: a king that can walk a small triangle (its square + two neighbours that touch
+ * each other, all empty and safe) can lose a move. Returns the two other corners, or null.
+ */
+export function kingTriangle(board: Board, c: Color): [string, string] | null {
+  const k = board.king(c);
+  if (k < 0) return null;
+  const hit = board.attackCounts()[other(c)];
+  const free = (i: number) => !board.sq[i] && hit[i] === 0;
+  const near = (a: number, b: number) => a !== b && dist(a, b) === 1;
+  const ns: number[] = [];
+  for (let i = 0; i < 64; i++) if (near(i, k) && free(i)) ns.push(i);
+  for (const a of ns) for (const b of ns) if (a < b && near(a, b)) return [sqName(a), sqName(b)];
+  return null;
+}
+
+/**
+ * A K+P idea: the side to move faces the opposition and would rather pass (zugzwang), and its
+ * king has room for a triangle. An idea only: the tablebase or engine has the final word.
+ */
+export function triangulationHint(board: Board, info: EndgameInfo, turn: Color, zugzwang: boolean): string | null {
+  // info.opposition is always held by the side that just moved, so the side to move faces it.
+  if (info.kind !== 'King and pawn endgame' || !info.opposition || !zugzwang) return null;
+  const tri = kingTriangle(board, turn);
+  if (!tri) return null;
+  const k = sqName(board.king(turn));
+  return `Triangulation idea: ${turn === 'w' ? 'White' : 'Black'}'s king can walk ${k}, ${tri[0]}, ${tri[1]} and back to ${k} to lose a tempo, so the opponent must move instead.`;
 }

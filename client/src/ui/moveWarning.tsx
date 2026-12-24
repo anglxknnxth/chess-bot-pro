@@ -4,9 +4,12 @@ import { game, acceptPending, cancelPending, playBetterInstead } from '../game/s
 import { CLASS_STYLE } from '../analysis/classify';
 import { formatScore } from '../engine/score';
 import { Btn } from './kit';
+import { Mv, MvLine, useWords } from './moveText';
 
 export function MoveWarning() {
   const p = useStore(game, (s) => s.pending);
+  const fen = useStore(game, (s) => s.tree.nodes[s.current].fen);
+  const words = useWords();
   if (!p || p.status !== 'ready' || !p.check) return null;
   const c = p.check;
   const st = CLASS_STYLE[c.cls];
@@ -18,7 +21,7 @@ export function MoveWarning() {
           <div className="text-lg font-bold" style={{ color: st.color }}>{st.icon} {c.cls}</div>
           <div className="font-mono text-[12px] text-ink-400">{formatScore(c.best)} → {formatScore(c.after)}</div>
         </div>
-        <div className="mt-1 text-[14px]">Your proposed move: <b>{c.san}</b> <span className="text-ink-500">(win chance −{c.winLoss.toFixed(0)}%)</span></div>
+        <div className="mt-1 text-[14px]">Your proposed move: <b><Mv fen={fen} move={c.uci} color={false} /></b> <span className="text-ink-500">(win chance −{c.winLoss.toFixed(0)}%)</span></div>
         <div className="mt-3 space-y-2">
           {c.reasons.map((r) => (
             <div key={r.title + r.text} className="rounded-lg bg-ink-850 p-2 text-[13px]">
@@ -27,9 +30,9 @@ export function MoveWarning() {
             </div>
           ))}
         </div>
-        {c.refutation.length > 0 && <div className="mt-2 font-mono text-[11px] text-ink-500">Opponent's best line: {c.refutation.slice(0, 6).join(' ')}</div>}
+        {c.refutation.length > 0 && <div className={`mt-2 text-[11px] text-ink-500 ${words ? '' : 'font-mono'}`}>Opponent's best line: <MvLine fen={fen} moves={[c.uci, ...c.refutation]} from={1} max={words ? 3 : 6} /></div>}
         <div className="mt-3 rounded-lg border border-[#2c5a40] bg-[#15241c] p-2 text-[13px]">
-          <b className="text-good">Suggested alternative:</b> {c.bestSan} <span className="font-mono text-ink-400">({formatScore(c.best)})</span>
+          <b className="text-good">Suggested alternative:</b> <Mv fen={fen} move={c.bestUci} color={false} /> <span className="font-mono text-ink-400">({formatScore(c.best)})</span>
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <Btn kind="ghost" onClick={cancelPending}>Cancel</Btn>

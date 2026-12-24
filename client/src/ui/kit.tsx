@@ -132,7 +132,7 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 /** ◀ 2/5 ▶ for lists that would otherwise need scrolling. */
-export function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (p: number) => void }) {
+function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (p: number) => void }) {
   if (pages <= 1) return null;
   return (
     <span className="inline-flex items-center gap-1 text-[11px] text-ink-400">

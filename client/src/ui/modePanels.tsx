@@ -6,7 +6,7 @@ import { play, startGame, stopGame, resign, takeback, formatClock, type PlayStat
 import { reviewState, startReview, cancelReview, reviewKey } from '../game/reviewState';
 import { repertoire, addRepertoire, removeRepertoire, prepStatus } from '../game/repertoire';
 import { game, goto, setMode } from '../game/state';
-import { pathTo } from '../game/tree';
+import { pathTo, mainlineFrom } from '../game/tree';
 import { PROFILES, type Profile } from '../analysis/opponents';
 import { CLASS_STYLE, type MoveClass } from '../analysis/classify';
 import { timeAdvice } from '../analysis/timeAdvice';
@@ -15,6 +15,10 @@ import { useCurrent, useLive, useCandidates } from './hooks';
 import { Card, Btn, Chip, Empty, FitPages, AutoFit } from './kit';
 import { EvalGraph } from './evalGraph';
 import { saveGame } from '../game/saveGame';
+import { Mv, useWords } from './moveText';
+import { learn, gameId } from '../learn/mistakes';
+import { practiceGame } from '../learn/trainer';
+import { moveText } from '../analysis/notation';
 
 const TCS: { label: string; tc: PlayState['tc'] }[] = [
   { label: 'No clock', tc: null },
@@ -25,7 +29,8 @@ const TCS: { label: string; tc: PlayState['tc'] }[] = [
 ];
 
 export function PlayPanel() {
-  const p = useStore(play);
+  // Only "active" here: the clocks tick 10 times a second and must not redraw this panel.
+  const active = useStore(play, (s) => s.active);
   const [color, setColor] = useState<'w' | 'b'>('w');
   const [profile, setProfile] = useState<Profile>('perfect');
   const [level, setLevel] = useState(5);
@@ -33,7 +38,7 @@ export function PlayPanel() {
   const [fromCurrent, setFromCurrent] = useState(false);
   return (
     <div className="space-y-3">
-      {!p.active ? (
+      {!active ? (
         <Card title="Play vs Bot">
           <div className="space-y-3 text-[13px]">
             <div className="flex items-center gap-2"><span className="w-24 text-ink-400">You play</span>
@@ -58,32 +63,49 @@ export function PlayPanel() {
   );
 }
 
+/** One clock. The only part of the game panel that redraws on every tick. */
+function Clock({ c, turn }: { c: 'w' | 'b'; turn: 'w' | 'b' }) {
+  const ms = useStore(play, (s) => s.clocks[c]);
+  const tc = useStore(play, (s) => s.tc);
+  const userColor = useStore(play, (s) => s.userColor);
+  const thinking = useStore(play, (s) => s.botThinking);
+  const result = useStore(play, (s) => s.result);
+  return (
+    <div className={`flex items-center justify-between rounded-xl border px-3 py-2 ${turn === c && !result ? 'border-good bg-[#15241c]' : 'border-ink-800 bg-ink-900'}`}>
+      <span>{c === userColor ? 'You' : 'Bot'} ({c === 'w' ? 'White' : 'Black'}){c !== userColor && thinking && <span className="pulse-dot ml-2 text-warn">thinking…</span>}</span>
+      <span className={`font-mono text-2xl ${tc && ms < 20000 ? 'text-bad' : ''}`}>{tc ? formatClock(ms) : '∞'}</span>
+    </div>
+  );
+}
+
 function LiveGame() {
-  const p = useStore(play);
+  const userColor = useStore(play, (s) => s.userColor);
+  const result = useStore(play, (s) => s.result);
+  const tc = useStore(play, (s) => s.tc);
+  const hints = useStore(play, (s) => s.hints);
+  const botThinking = useStore(play, (s) => s.botThinking);
+  const profile = useStore(play, (s) => s.profile);
+  const level = useStore(play, (s) => s.level);
+  // Time advice only needs your clock in 5-second steps.
+  const myClockStep = useStore(play, (s) => Math.floor(s.clocks[s.userColor] / 5000));
   const { fen, node } = useCurrent();
   const lv = useLive();
   const cands = useCandidates();
   const turn = fen.split(' ')[1] as 'w' | 'b';
-  const myTurn = turn === p.userColor && !p.result;
+  const myTurn = turn === userColor && !result;
   const advice = useMemo(() => {
-    if (!p.tc || !myTurn) return null;
+    if (!tc || !myTurn) return null;
     const legal = new Chess(fen).moves().length;
     const tactics = cands[0]?.tactics.filter((t) => t.ply === 0 && !['check', 'threat'].includes(t.kind)).length ?? 0;
     const recent = (lv.snap?.bestByDepth ?? []).slice(-6).filter(Boolean);
     const changes = recent.filter((m, i) => i > 0 && m !== recent[i - 1]).length;
-    return timeAdvice({ remainingMs: p.clocks[p.userColor], incrementMs: p.tc.incMs, initialMs: p.tc.initialMs, moveNumber: Math.ceil(node.ply / 2), legalMoves: legal, lines: lv.snap?.lines ?? [], side: p.userColor, tactics, bestChanges: changes });
-  }, [fen, myTurn, Math.floor(p.clocks[p.userColor] / 5000), lv.snap?.depth]); // eslint-disable-line react-hooks/exhaustive-deps
-  const clock = (c: 'w' | 'b') => (
-    <div className={`flex items-center justify-between rounded-xl border px-3 py-2 ${turn === c && !p.result ? 'border-good bg-[#15241c]' : 'border-ink-800 bg-ink-900'}`}>
-      <span>{c === p.userColor ? 'You' : 'Bot'} ({c === 'w' ? 'White' : 'Black'}){c !== p.userColor && p.botThinking && <span className="pulse-dot ml-2 text-warn">thinking…</span>}</span>
-      <span className={`font-mono text-2xl ${p.tc && p.clocks[c] < 20000 ? 'text-bad' : ''}`}>{p.tc ? formatClock(p.clocks[c]) : '∞'}</span>
-    </div>
-  );
-  const top = p.userColor === 'w' ? 'b' : 'w';
+    return timeAdvice({ remainingMs: play.get().clocks[userColor], incrementMs: tc.incMs, initialMs: tc.initialMs, moveNumber: Math.ceil(node.ply / 2), legalMoves: legal, lines: lv.snap?.lines ?? [], side: userColor, tactics, bestChanges: changes });
+  }, [fen, myTurn, myClockStep, lv.snap?.depth]); // eslint-disable-line react-hooks/exhaustive-deps
+  const top = userColor === 'w' ? 'b' : 'w';
   return (
     <>
-      <div className="space-y-2">{clock(top)}{clock(p.userColor)}</div>
-      {p.result && <Card title="Game over"><div className="text-lg font-semibold">{p.result}</div><div className="mt-2 flex gap-2"><Btn kind="primary" onClick={saveGame} title="Download the game as .pgn, then analyze it in Game Review">💾 Save & analyze</Btn><Btn onClick={() => { setMode('review'); void startReview(); }}>Review only</Btn><Btn onClick={stopGame}>New game setup</Btn></div></Card>}
+      <div className="space-y-2"><Clock c={top} turn={turn} /><Clock c={userColor} turn={turn} /></div>
+      {result && <Card title="Game over"><div className="text-lg font-semibold">{result}</div><div className="mt-2 flex gap-2"><Btn kind="primary" onClick={saveGame} title="Download the game as .pgn, then analyze it in Game Review">💾 Save & analyze</Btn><Btn onClick={() => { setMode('review'); void startReview(); }}>Review only</Btn><Btn onClick={stopGame}>New game setup</Btn></div></Card>}
       {advice && (
         <Card title="Time management">
           <div className={`text-[13px] ${advice.pressure ? 'text-bad' : ''}`}>{advice.text}</div>
@@ -92,15 +114,24 @@ function LiveGame() {
       )}
       <Card title="Game controls">
         <div className="flex flex-wrap gap-2">
-          <Btn active={p.hints} onClick={() => play.set({ hints: !p.hints })} title="Show the engine analysis during the game">{p.hints ? 'Hints on' : 'Hints off'}</Btn>
-          <Btn onClick={takeback} disabled={!!p.result || p.botThinking}>Take back</Btn>
-          <Btn kind="danger" onClick={resign} disabled={!!p.result}>Resign</Btn>
+          <Btn active={hints} onClick={() => play.set({ hints: !hints })} title="Show the engine analysis during the game">{hints ? 'Hints on' : 'Hints off'}</Btn>
+          <Btn onClick={takeback} disabled={!!result || botThinking}>Take back</Btn>
+          <Btn kind="danger" onClick={resign} disabled={!!result}>Resign</Btn>
           <Btn kind="ghost" onClick={stopGame}>Leave game</Btn>
         </div>
-        <div className="mt-2 text-[11px] text-ink-500">Bot: {PROFILES.find((x) => x.id === p.profile)?.name}, level {p.level}. Its choices are behavior on top of real engine lines.</div>
+        <div className="mt-2 text-[11px] text-ink-500">Bot: {PROFILES.find((x) => x.id === profile)?.name}, level {level}. Its choices are behavior on top of real engine lines.</div>
       </Card>
     </>
   );
+}
+
+/** Opens Train with the mistakes saved from the game on the board. */
+function PracticeGameButton() {
+  const tree = useStore(game, (s) => s.tree);
+  const key = useMemo(() => gameId(tree.nodes[tree.root].fen, mainlineFrom(tree, tree.root).slice(1).map((id) => tree.nodes[id].uci)), [tree]);
+  const n = useStore(learn, (s) => s.mistakes.filter((m) => m.gameKey === key && !m.mastered).length);
+  if (!n) return null;
+  return <Btn onClick={() => practiceGame(key)} title="Practice the positions where you went wrong in this game">🎯 Practice this game's mistakes ({n})</Btn>;
 }
 
 const ORDER: MoveClass[] = ['Brilliant', 'Best', 'Excellent', 'Good', 'Book', 'Inaccuracy', 'Mistake', 'Blunder', 'Miss'];
@@ -110,6 +141,9 @@ export function ReviewDashboard() {
   const g = useStore(game);
   const stale = rv.review && rv.forKey !== reviewKey();
   const r = rv.review;
+  const words = useWords();
+  // Position before a reviewed move (for naming it in words); '' if the tree changed since.
+  const before = (id: number) => { const n = g.tree.nodes[id]; return n && n.parent !== null ? g.tree.nodes[n.parent].fen : ''; };
   const summary = r && (
     <div className="space-y-2.5">
       <div className="grid grid-cols-2 gap-3">
@@ -144,8 +178,8 @@ export function ReviewDashboard() {
     <div className="space-y-2">
       <Card title="Critical moments">
         <div className="space-y-1 text-[13px]">
-          {r.turningPoint !== undefined && <Moment label="Turning point" m={r.moves[r.turningPoint]} />}
-          {r.swings.slice(0, 5).map((s) => <Moment key={s.index} label={`Swing ${s.delta > 0 ? '+' : ''}${s.delta.toFixed(0)}%`} m={r.moves[s.index]} />)}
+          {r.turningPoint !== undefined && <Moment label="Turning point" m={r.moves[r.turningPoint]} fen={before(r.moves[r.turningPoint].nodeId)} />}
+          {r.swings.slice(0, 5).map((s) => <Moment key={s.index} label={`Swing ${s.delta > 0 ? '+' : ''}${s.delta.toFixed(0)}%`} m={r.moves[s.index]} fen={before(r.moves[s.index].nodeId)} />)}
           <div className="text-[12px] text-ink-500">Eval stability: {r.stability}/100</div>
         </div>
       </Card>
@@ -154,11 +188,11 @@ export function ReviewDashboard() {
   const byMove = r && (
     <div className="text-[12.5px]">
       {r.moves.map((m) => (
-        <button key={m.nodeId} data-cur={g.current === m.nodeId ? '' : undefined} onClick={() => goto(m.nodeId)} className={`grid w-full grid-cols-[40px_64px_96px_minmax(0,1fr)] items-center gap-2 rounded px-1 py-px text-left hover:bg-ink-850 ${g.current === m.nodeId ? 'bg-ink-800' : ''}`}>
+        <button key={m.nodeId} data-cur={g.current === m.nodeId ? '' : undefined} onClick={() => goto(m.nodeId)} className={`grid w-full ${words ? 'grid-cols-[40px_minmax(0,1.3fr)_96px_minmax(0,1fr)]' : 'grid-cols-[40px_64px_96px_minmax(0,1fr)]'} items-center gap-2 rounded px-1 py-px text-left hover:bg-ink-850 ${g.current === m.nodeId ? 'bg-ink-800' : ''}`}>
           <span className="text-ink-500">{Math.ceil(m.ply / 2)}{m.side === 'w' ? '.' : '…'}</span>
-          <b>{m.san}</b>
+          <b className="truncate">{before(m.nodeId) ? <Mv fen={before(m.nodeId)} move={m.uci} color={false} /> : m.san}</b>
           <span style={{ color: CLASS_STYLE[m.cls].color }}>{CLASS_STYLE[m.cls].icon} {m.cls}</span>
-          <span className="truncate text-ink-400">{formatScore(m.after)}{m.cls !== 'Best' && m.cls !== 'Book' && m.bestSan !== m.san ? ` · best ${m.bestSan} (${formatScore(m.before)})` : ''}{m.missedTactic ? ` · missed: ${m.missedTactic}` : ''}</span>
+          <span className="truncate text-ink-400">{formatScore(m.after)}{m.cls !== 'Best' && m.cls !== 'Book' && m.bestSan !== m.san ? ` · best ${before(m.nodeId) ? moveText(before(m.nodeId), m.bestUci, words, false) : m.bestSan} (${formatScore(m.before)})` : ''}{m.missedTactic ? ` · missed: ${m.missedTactic}` : ''}</span>
         </button>
       ))}
     </div>
@@ -172,7 +206,7 @@ export function ReviewDashboard() {
         {r && (
           <div className="flex flex-wrap items-center gap-2 text-[13px]">
             {stale ? <><span className="text-warn">The moves changed since this review.</span><Btn onClick={() => void startReview()}>Review again</Btn></>
-              : <><span className="text-ink-300">Done: {r.moves.length} moves analyzed.</span><Btn kind="primary" onClick={saveGame} title="Download the game with evals and move labels in the PGN">💾 Save analyzed game</Btn></>}
+              : <><span className="text-ink-300">Done: {r.moves.length} moves analyzed.</span><Btn kind="primary" onClick={saveGame} title="Download the game with evals and move labels in the PGN">💾 Save analyzed game</Btn><PracticeGameButton /></>}
           </div>
         )}
       </Card>
@@ -193,10 +227,11 @@ export function ReviewDashboard() {
   );
 }
 
-function Moment({ label, m }: { label: string; m: { nodeId: number; ply: number; side: string; san: string; cls: MoveClass; bestSan: string; before: { cp?: number; mate?: number }; after: { cp?: number; mate?: number } } }) {
+function Moment({ label, m, fen }: { label: string; fen: string; m: { nodeId: number; ply: number; side: string; san: string; uci: string; cls: MoveClass; bestSan: string; bestUci: string; before: { cp?: number; mate?: number }; after: { cp?: number; mate?: number } } }) {
+  const words = useWords();
   return (
-    <button onClick={() => goto(m.nodeId)} className="block w-full rounded px-1 text-left hover:bg-ink-850">
-      <Chip tone="warn">{label}</Chip> {Math.ceil(m.ply / 2)}{m.side === 'w' ? '.' : '…'} <b>{m.san}</b> <span style={{ color: CLASS_STYLE[m.cls].color }}>{m.cls}</span> <span className="text-ink-400">{formatScore(m.before)} → {formatScore(m.after)}, best was {m.bestSan}</span>
+    <button onClick={() => goto(m.nodeId)} className="block w-full truncate rounded px-1 text-left hover:bg-ink-850">
+      <Chip tone="warn">{label}</Chip> {Math.ceil(m.ply / 2)}{m.side === 'w' ? '.' : '…'} <b>{fen ? <Mv fen={fen} move={m.uci} color={false} /> : m.san}</b> <span style={{ color: CLASS_STYLE[m.cls].color }}>{m.cls}</span> <span className="text-ink-400">{formatScore(m.before)} → {formatScore(m.after)}, best was {fen ? moveText(fen, m.bestUci, words, false) : m.bestSan}</span>
     </button>
   );
 }

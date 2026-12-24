@@ -5,6 +5,7 @@ import { poolInfo, retryEngines } from '../engine/pool';
 import { cacheStats, cacheSize, clearCache } from '../engine/cache';
 import { useLive } from './hooks';
 import { Card, Btn } from './kit';
+import { depthLabel } from '../engine/score';
 import { hardware, settings } from '../lib/settings';
 
 export function Diagnostics() {
@@ -43,11 +44,11 @@ export function Diagnostics() {
     ['Threads / Hash', `${s.threads} / ${s.hash} MB${s.hwAuto ? ' (auto)' : ''}`],
     ['Hardware', `${hardware.cores} cores · ${hardware.memoryGb ?? '?'} GB reported${hardware.mobile ? ' · mobile' : ''}`],
     ['Init time', `live ${info.liveInitMs || '…'} ms · helper ${info.helperInitMs || '…'} ms`],
-    ['First result', lv.firstResultMs ? `${lv.firstResultMs} ms` : lv.fromCache ? 'from cache' : '—'],
-    ['Depth / seldepth', snap ? `${snap.depth} / ${snap.seldepth}` : '—'],
-    ['Nodes', snap ? snap.nodes.toLocaleString() : '—'],
-    ['Nodes per second', snap ? snap.nps.toLocaleString() : '—'],
-    ['Hash used', snap?.hashfull ? `${(snap.hashfull / 10).toFixed(1)}%` : '—'],
+    ['First result', lv.firstResultMs ? `${lv.firstResultMs} ms` : lv.fromCache ? 'from cache' : 'n/a'],
+    ['Depth / seldepth', snap ? `${depthLabel(snap.depth)} / ${snap.seldepth}` : 'n/a'],
+    ['Nodes', snap ? snap.nodes.toLocaleString() : 'n/a'],
+    ['Nodes per second', snap ? snap.nps.toLocaleString() : 'n/a'],
+    ['Hash used', snap?.hashfull ? `${(snap.hashfull / 10).toFixed(1)}%` : 'n/a'],
     ['Elapsed / budget', `${(lv.elapsedMs / 1000).toFixed(1)} s / ${(lv.budgetMs / 1000).toFixed(1)} s`],
     ['Cache', `${cacheSize()} positions · hit rate ${hit}%`],
     ['Workers', `live ${info.live} · helper ${info.helper}${info.restarts ? ` · restarted ${info.restarts}×` : ''}`],

@@ -11,7 +11,10 @@ import { positional } from '../analysis/positional';
 import { sqIndex, ROLE_NAME, rankOf, fileOf, colorName, type Color } from '../analysis/board';
 import { formatScore, forSide, asCp } from '../engine/score';
 import { useCurrent, useLive, useCandidates } from './hooks';
-import { Card, Chip, Est, Empty, Meter, PieceIcon, Btn, Tile } from './kit';
+import { Card, Chip, Est, Empty, Meter, PieceIcon, Btn, Tile, EngineBadge } from './kit';
+import { profile, leaning } from '../analysis/profile';
+import { confidence } from '../engine/confidence';
+import { Mv, MvLine, useWords } from './moveText';
 
 export function PracticalPanel({ compact = false }: { compact?: boolean } = {}) {
   const ins = useStore(insights);
@@ -26,8 +29,8 @@ export function PracticalPanel({ compact = false }: { compact?: boolean } = {}) 
       <Tile title="Practical line" badge={<span className="rounded-full bg-[#2c2045] px-1.5 text-[9.5px] normal-case tracking-normal text-[#c9a7ff]">behavior</span>} detail={<PracticalPanel />}>
         {!p ? <div className="text-ink-500">{ins.practicalBusy ? 'Simulating…' : 'After the best move is known.'}</div> : (
           <>
-            <div className="truncate">{PROFILES.find((x) => x.id === ins.profile)?.name} {them}: <b className="text-[#c9a7ff]">{top?.san ?? '—'}</b> {top && <span className="font-mono text-[11px] text-ink-400">{Math.round(top.prob * 100)}%</span>}</div>
-            {p.reply && <div className="truncate text-[11.5px] text-ink-400">then {me}: <b className="text-ink-100">{p.reply.san}</b> ({formatScore(p.reply.score)})</div>}
+            <div className="truncate">{PROFILES.find((x) => x.id === ins.profile)?.name} {them}: <b className="text-[#c9a7ff]">{top ? <Mv fen={p.afterFen} move={top.uci} color={false} /> : 'no move'}</b> {top && <span className="font-mono text-[11px] text-ink-400">{Math.round(top.prob * 100)}%</span>}</div>
+            {p.reply && <div className="truncate text-[11.5px] text-ink-400">then {me}: <b className="text-ink-100"><Mv fen={p.reply.fen} move={p.reply.san} color={false} /></b> ({formatScore(p.reply.score)})</div>}
           </>
         )}
       </Tile>
@@ -40,16 +43,16 @@ export function PracticalPanel({ compact = false }: { compact?: boolean } = {}) 
       </div>
       {!p ? <Empty>{ins.practicalBusy ? 'Simulating the opponent…' : 'Starts once the best move is known.'}</Empty> : (
         <div className="text-[13px]">
-          <div className="text-ink-400">After {me}'s <b className="text-ink-100">{p.afterMove}</b>, a <b className="text-ink-100">{PROFILES.find((x) => x.id === ins.profile)?.name}</b> {them} likely plays:</div>
+          <div className="text-ink-400">After {me}'s <b className="text-ink-100"><Mv fen={fen} move={p.afterMove} color={false} /></b>, a <b className="text-ink-100">{PROFILES.find((x) => x.id === ins.profile)?.name}</b> {them} likely plays:</div>
           {p.predictions.length === 0 && <Empty>No replies: the game ends.</Empty>}
           {p.predictions.map((pr, i) => (
-            <div key={pr.uci} className="mt-1 grid grid-cols-[52px_44px_1fr] items-center gap-2">
-              <b className={i === 0 ? 'text-[#c9a7ff]' : ''}>{pr.san}</b>
+            <div key={pr.uci} className="mt-1 grid grid-cols-[minmax(52px,auto)_44px_1fr] items-center gap-2">
+              <b className={`truncate ${i === 0 ? 'text-[#c9a7ff]' : ''}`}><Mv fen={p.afterFen} move={pr.uci} color={false} /></b>
               <span className="font-mono text-[12px]">{Math.round(pr.prob * 100)}%</span>
               <div><div className="h-1.5 overflow-hidden rounded-full bg-ink-800"><div className="h-full bg-[#9a6cff]" style={{ width: `${pr.prob * 100}%` }} /></div><div className="text-[11px] text-ink-500">{pr.why}</div></div>
             </div>
           ))}
-          {p.reply && <div className="mt-2 border-t border-ink-800 pt-2">If {p.predictions[0]?.san}, {me}'s best answer: <b>{p.reply.san}</b> <span className="font-mono text-ink-400">({formatScore(p.reply.score)})</span><div className="font-mono text-[11px] text-ink-500">{p.reply.line.join(' ')}</div></div>}
+          {p.reply && <div className="mt-2 border-t border-ink-800 pt-2">If {p.predictions[0] ? <Mv fen={p.afterFen} move={p.predictions[0].uci} color={false} /> : ''}, {me}'s best answer: <b><Mv fen={p.reply.fen} move={p.reply.san} color={false} /></b> <span className="font-mono text-ink-400">({formatScore(p.reply.score)})</span><div className="text-[11px] text-ink-500"><MvLine fen={p.reply.fen} moves={p.reply.line} max={4} /></div></div>}
           <div className="mt-1 text-[11px] text-ink-500">The objective best line is in the Best Move card. This panel only predicts behavior.</div>
         </div>
       )}
@@ -90,8 +93,9 @@ export function KingDangerPanel({ compact = false }: { compact?: boolean } = {})
 
 const START = { p: 8, n: 2, b: 2, r: 2, q: 1 } as const;
 
-export function MaterialPanel({ compact = false }: { compact?: boolean } = {}) {
+function MaterialPanel({ compact = false }: { compact?: boolean } = {}) {
   const { board, fen } = useCurrent();
+  const words = useWords();
   const lv = useLive();
   const cands = useCandidates();
   const info = useMemo(() => {
@@ -113,7 +117,7 @@ export function MaterialPanel({ compact = false }: { compact?: boolean } = {}) {
     return (
       <Tile title="Material" detail={<MaterialPanel />}>
         <b className={info.diff > 0 ? 'text-good' : info.diff < 0 ? 'text-bad' : ''}>{info.diff === 0 ? 'Equal' : `${info.diff > 0 ? 'White' : 'Black'} +${Math.abs(info.diff)}`}</b>
-        <div className="truncate text-[11.5px] text-ink-400">{t ? <>{t.san}: <span className={t.see > 0 ? 'text-good' : t.see < 0 ? 'text-bad' : ''}>{t.see > 0 ? `wins ${t.see}` : t.see < 0 ? `loses ${-t.see}` : 'even'}</span></> : 'No captures'}{sacrifice ? ' · sacrifice' : ''}{info.promo.length ? ` · ${info.promo.length} near promotion` : ''}</div>
+        <div className="truncate text-[11.5px] text-ink-400">{t ? <><Mv fen={fen} move={t.san} color={false} />: <span className={t.see > 0 ? 'text-good' : t.see < 0 ? 'text-bad' : ''}>{t.see > 0 ? `wins ${t.see}` : t.see < 0 ? `loses ${-t.see}` : 'even'}</span></> : 'No captures'}{sacrifice ? ' · sacrifice' : ''}{info.promo.length ? ` · ${info.promo.length} near promotion` : ''}</div>
       </Tile>
     );
   }
@@ -128,13 +132,13 @@ export function MaterialPanel({ compact = false }: { compact?: boolean } = {}) {
       <div className="mt-2 border-t border-ink-800 pt-2 text-[12px]">
         <div className="mb-1 font-semibold text-ink-300">Exchange calculator <span className="font-normal text-ink-500">(static exchange, both sides recapture)</span></div>
         {info.trades.length ? info.trades.map((t) => (
-          <div key={t.san} className="flex justify-between"><span>{t.san} <span className="text-ink-500">takes {ROLE_NAME[t.victim as keyof typeof ROLE_NAME]}</span></span><span className={t.see > 0 ? 'text-good' : t.see < 0 ? 'text-bad' : 'text-ink-400'}>{t.see > 0 ? `wins ${t.see}` : t.see < 0 ? `loses ${-t.see}` : 'even trade'}</span></div>
+          <div key={t.san} className="flex justify-between"><span><Mv fen={fen} move={t.san} color={false} />{!words && <span className="text-ink-500"> takes {ROLE_NAME[t.victim as keyof typeof ROLE_NAME]}</span>}</span><span className={t.see > 0 ? 'text-good' : t.see < 0 ? 'text-bad' : 'text-ink-400'}>{t.see > 0 ? `wins ${t.see}` : t.see < 0 ? `loses ${-t.see}` : 'even trade'}</span></div>
         )) : <Empty>No captures available.</Empty>}
         {lv.snap && best && info.trades.length > 0 && <div className="mt-1 text-ink-500">Expected material after the engine line: see the Best Move PV ({formatScore(best.score)}).</div>}
       </div>
       {sacrifice && (
         <div className="mt-2 rounded-lg bg-[#1f2a1f] p-2 text-[12px]">
-          <b className="text-good">Sacrifice analyzer:</b> {best.san} gives up material, yet the engine eval is {formatScore(best.score)} for {colorName(side)}: {asCp(forSide(best.score, side)) >= -50 ? 'the compensation is real (sound sacrifice)' : 'not enough compensation'}.
+          <b className="text-good">Sacrifice analyzer:</b> <Mv fen={fen} move={best.uci} color={false} /> gives up material, yet the engine eval is {formatScore(best.score)} for {colorName(side)}: {asCp(forSide(best.score, side)) >= -50 ? 'the compensation is real (sound sacrifice)' : 'not enough compensation'}.
         </div>
       )}
       {info.promo.length > 0 && <div className="mt-2 text-[12px]"><span className="text-warn">Promotion threats:</span> {info.promo.join(', ')}</div>}
@@ -198,3 +202,50 @@ export function PositionalPanel({ compact = false }: { compact?: boolean } = {})
   );
 }
 
+
+/** White and Black side by side: a diverging bar per factor (White's edge to the left, Black's to the right). */
+export function ProfilePanel({ compact = false }: { compact?: boolean } = {}) {
+  const { board, fen } = useCurrent();
+  const lv = useLive();
+  const fs = useMemo(() => profile(fen, board), [fen, board]);
+  const lean = leaning(fs);
+  const mat = fs[0];
+  const matText = mat.w === mat.b ? 'Material equal' : `${mat.w > mat.b ? 'White' : 'Black'} +${Math.abs(mat.w - mat.b)}`;
+  if (compact) {
+    const leaders = fs.slice(1).filter((f) => Math.abs(f.edge) > 0.1).sort((a, b) => Math.abs(b.edge) - Math.abs(a.edge)).slice(0, 2);
+    return (
+      <Tile title="Profile" badge={<Est />} detail={<div className="space-y-2"><ProfilePanel /><MaterialPanel /></div>} width={600}>
+        <b className={mat.w > mat.b ? 'text-good' : mat.w < mat.b ? 'text-bad' : ''}>{matText}</b>
+        <div className="truncate text-[11.5px] text-ink-400" title={fs.map((f) => `${f.label}: ${f.edge > 0.1 ? 'White' : f.edge < -0.1 ? 'Black' : 'even'}`).join('\n')}>
+          {leaders.length ? leaders.map((f) => `${f.label.toLowerCase()}: ${f.edge > 0 ? 'White' : 'Black'}`).join(' · ') : 'Balanced'}{` · ${lean.w}-${lean.b}`}
+        </div>
+      </Tile>
+    );
+  }
+  const conf = confidence(lv.snap);
+  return (
+    <Card title="Position profile" badge={<Est />} right={<span><span className="text-ink-200">White</span> ◀ ▶ <span className="text-ink-200">Black</span></span>}>
+      <div className="space-y-1.5 text-[12.5px]">
+        {fs.map((f) => (
+          <div key={f.key} title={`${f.unit}. ${f.note}`}>
+            <div className="grid grid-cols-[110px_36px_minmax(0,1fr)_36px] items-center gap-2">
+              <span className="truncate">{f.label}{f.fact && <span className="ml-1 text-[10px] text-good">fact</span>}</span>
+              <span className="text-right font-mono text-ink-200">{f.w}</span>
+              <div className="relative h-2.5 rounded-full bg-ink-800">
+                <div className="absolute inset-y-0 left-1/2 w-px bg-ink-500" />
+                {f.edge > 0 && <div className="absolute inset-y-0 rounded-l-full bg-[#e6e8ee]" style={{ right: '50%', width: `${Math.max(2, f.edge * 50)}%` }} />}
+                {f.edge < 0 && <div className="absolute inset-y-0 rounded-r-full border border-ink-500 bg-ink-950" style={{ left: '50%', width: `${Math.max(2, -f.edge * 50)}%` }} />}
+              </div>
+              <span className="font-mono text-ink-200">{f.b}</span>
+            </div>
+            <div className="pl-[118px] text-[11px] text-ink-500">{f.note}</div>
+          </div>
+        ))}
+        <div className="flex items-center gap-2 border-t border-ink-800 pt-1.5 text-[12px]">
+          <EngineBadge /><span><b>Stability:</b> {conf.level}. {conf.text}</span>
+        </div>
+        <div className="text-[11px] text-ink-500">Bars are rules of thumb (material is a plain count). The real score is the engine eval and the Stockfish W/D/L in the top strip.</div>
+      </div>
+    </Card>
+  );
+}

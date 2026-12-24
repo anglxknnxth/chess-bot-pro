@@ -4,6 +4,9 @@ import { settings, hardware, type ThinkProfile } from '../lib/settings';
 import { poolInfo } from '../engine/pool';
 import { clearCache } from '../engine/cache';
 import { Modal, Btn } from './kit';
+import { clearLearning, skillLevel } from '../learn/mistakes';
+
+const LEVEL = { beginner: 'Beginner', club: 'Club', advanced: 'Advanced' } as const;
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -49,6 +52,19 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           <Row label="Confirm moves" hint="Check a move for blunders before it is played (Analyze mode)">
             <Btn active={s.confirmMoves} onClick={() => settings.set({ confirmMoves: !s.confirmMoves })}>{s.confirmMoves ? 'On' : 'Off'}</Btn>
           </Row>
+          <Row label="Verify best move" hint="A second search double-checks the engine's best move">
+            <input type="checkbox" className="h-4 w-4 accent-[#15a24a]" checked={s.verifyBest} onChange={(e) => settings.set({ verifyBest: e.target.checked })} />
+          </Row>
+          <div className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-ink-400">Learning</div>
+          <Row label="Your level" hint={`Explanations in Train and Coach. Auto now: ${LEVEL[skillLevel()]}`}>
+            {(['auto', 'beginner', 'club', 'advanced'] as const).map((l) => <Btn key={l} active={s.skillLevel === l} onClick={() => settings.set({ skillLevel: l })}>{l === 'auto' ? 'Auto' : LEVEL[l]}</Btn>)}
+          </Row>
+          <Row label="Sounds" hint="Moves, captures, checks, puzzle results">
+            <input type="checkbox" className="h-4 w-4 accent-[#15a24a]" checked={s.sounds} onChange={(e) => settings.set({ sounds: e.target.checked })} />
+          </Row>
+          <Row label="Saved mistakes & progress" hint="Train puzzles and accuracy history, kept on this computer">
+            <Btn kind="danger" onClick={() => { if (confirm('Delete all saved mistakes and progress?')) clearLearning(); }}>Clear</Btn>
+          </Row>
         </div>
         <div>
           <div className="mt-1 text-[11px] font-semibold uppercase tracking-wider text-ink-400">Engine & hardware</div>
@@ -71,6 +87,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           <Row label="Board coordinates"><Btn active={s.coordinates} onClick={() => settings.set({ coordinates: !s.coordinates })}>{s.coordinates ? 'On' : 'Off'}</Btn></Row>
           <Row label="Rotate board (Black at the bottom)" hint="Saved as the default. The Flip button still flips for now.">
             <input type="checkbox" className="h-4 w-4 accent-[#15a24a]" checked={s.blackBottom} onChange={(e) => settings.set({ blackBottom: e.target.checked })} />
+          </Row>
+          <Row label="Moves in plain words" hint={'"White knight to f3" instead of "Nf3". Saved as the default. Key: W'}>
+            <input type="checkbox" className="h-4 w-4 accent-[#15a24a]" checked={s.moveWords} onChange={(e) => settings.set({ moveWords: e.target.checked })} />
           </Row>
           <Row label="Best move for the side at the bottom" hint="When the top side is to move, shows their best move and your best reply.">
             <input type="checkbox" className="h-4 w-4 accent-[#15a24a]" checked={s.bestForBottom} onChange={(e) => settings.set({ bestForBottom: e.target.checked })} />

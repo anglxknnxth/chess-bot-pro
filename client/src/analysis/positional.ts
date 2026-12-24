@@ -1,6 +1,6 @@
 // Positional intelligence and the Strategic Weakness Map. Everything here is a rule-of-thumb
 // estimate (shown with an "Estimated" badge), never an engine score.
-import { Board, type Color, other, sqName, fileOf, rankOf, ROLE_NAME, squareColor, type Pc, step } from './board';
+import { Board, type Color, other, sqName, fileOf, rankOf, ROLE_NAME, squareColor, step } from './board';
 
 export interface PawnInfo {
   isolated: string[];
@@ -168,6 +168,3 @@ export function positional(board: Board): Positional {
   return { w, b, openFiles, halfOpen, notes };
 }
 
-export function describePiece(p: Pc) {
-  return ROLE_NAME[p.role];
-}

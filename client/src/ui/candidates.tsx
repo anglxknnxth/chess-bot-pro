@@ -6,7 +6,9 @@ import { settings } from '../lib/settings';
 import { changeMultipv } from '../engine/controller';
 import { formatScore } from '../engine/score';
 import { whyWorse, type Candidate } from '../analysis/report';
-import { numberedLine } from '../analysis/notation';
+import { moveText } from '../analysis/notation';
+import { GLOSSARY } from '../analysis/tactics';
+import { Mv, MvAt, MvLine, useWords } from './moveText';
 import { useLive, useCandidates, useOpponentTurn } from './hooks';
 import { Card, Chip, Btn, EngineBadge, Empty } from './kit';
 import { RISK_TONE } from './bestMoveCard';
@@ -21,6 +23,7 @@ export function Candidates() {
   const opp = useOpponentTurn();
   const lv = useLive();
   const cands = useCandidates();
+  const words = useWords();
   const [open, setOpen] = useState<number | null>(null);
   const [cmp, setCmp] = useState<string[]>([]);
   const setN = (n: 3 | 5 | 10) => {
@@ -37,11 +40,11 @@ export function Candidates() {
       <div className="divide-y divide-ink-800">
         {cands.map((c) => (
           <div key={c.uci}>
-            <div className="grid cursor-pointer grid-cols-[20px_58px_56px_1fr_auto] items-center gap-2 py-1.5 text-[13px] hover:bg-ink-850" onClick={() => setOpen(open === c.rank ? null : c.rank)}>
+            <div className={`grid cursor-pointer ${words ? 'grid-cols-[20px_minmax(0,1.3fr)_56px_minmax(0,1fr)_auto]' : 'grid-cols-[20px_58px_56px_1fr_auto]'} items-center gap-2 py-1.5 text-[13px] hover:bg-ink-850`} onClick={() => setOpen(open === c.rank ? null : c.rank)}>
               <b className="text-ink-400">{c.rank}</b>
-              <b>{c.san}</b>
+              <b className="truncate"><Mv fen={lv.fen} move={c.uci} color={false} /></b>
               <span className="font-mono">{formatScore(c.score)}</span>
-              <span className="truncate font-mono text-[11px] text-ink-500">{c.pv.slice(1, 5).join(' ')}</span>
+              <span className={`truncate text-[11px] text-ink-500 ${words ? '' : 'font-mono'}`}><MvLine fen={lv.fen} moves={c.pv} from={1} max={words ? 2 : 4} /></span>
               <span className="flex items-center gap-1">
                 <Chip tone={LABEL_TONE[c.label]}>{c.label}</Chip>
                 <input type="checkbox" title="Compare" checked={cmp.includes(c.uci)} onChange={() => toggleCmp(c.uci)} onClick={(e) => e.stopPropagation()} className="accent-[#2f7dff]" />
@@ -56,14 +59,14 @@ export function Candidates() {
         <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-ink-700 p-2 text-[12px]">
           {[a, b].map((c) => (
             <div key={c.uci}>
-              <div className="text-[15px] font-semibold">{c.san} <span className="font-mono text-[13px]">{formatScore(c.score)}</span></div>
+              <div className="text-[15px] font-semibold"><Mv fen={lv.fen} move={c.uci} color={false} /> <span className="font-mono text-[13px]">{formatScore(c.score)}</span></div>
               <div><Chip tone={RISK_TONE[c.risk]}>{c.risk}</Chip> <Chip tone={LABEL_TONE[c.label]}>{c.label}</Chip></div>
-              <div className="mt-1 font-mono text-ink-400">{numberedLine(lv.fen, c.pv.slice(0, 6))}</div>
+              <div className={`mt-1 text-ink-400 ${words ? '' : 'font-mono'}`}><MvLine fen={lv.fen} moves={c.pv} max={words ? 3 : 6} /></div>
               <ul className="mt-1 list-disc pl-4">{[...c.tactical, ...c.positional].slice(0, 4).map((t) => <li key={t}>{t}</li>)}</ul>
             </div>
           ))}
           <div className="col-span-2 border-t border-ink-800 pt-1 text-ink-300">
-            {a.gapCp === b.gapCp ? 'Equal evaluation.' : `${(a.rank < b.rank ? a : b).san} is better by ${(Math.abs(a.gapCp - b.gapCp) / 100).toFixed(2)} pawns${Math.abs(a.gapCp - b.gapCp) <= 15 ? ' (practically equal)' : ''}.`}
+            {a.gapCp === b.gapCp ? 'Equal evaluation.' : `${moveText(lv.fen, (a.rank < b.rank ? a : b).uci, words, false)} is better by ${(Math.abs(a.gapCp - b.gapCp) / 100).toFixed(2)} pawns${Math.abs(a.gapCp - b.gapCp) <= 15 ? ' (practically equal)' : ''}.`}
           </div>
         </div>
       )}
@@ -74,12 +77,23 @@ export function Candidates() {
 function Detail({ c, best, fen }: { c: Candidate; best: Candidate; fen: string }) {
   return (
     <div className="mb-2 rounded-lg bg-ink-850 p-2 text-[12px]">
-      <div className="font-mono text-ink-300">{numberedLine(fen, c.pv.slice(0, 10))}</div>
-      <div className="mt-1">UCI <span className="font-mono">{c.uci}</span> · {c.piece} {c.from}→{c.to} · reply <b>{c.reply ?? '—'}</b> · risk <Chip tone={RISK_TONE[c.risk]}>{c.risk}</Chip></div>
+      <DetailLine fen={fen} pv={c.pv} />
+      <div className="mt-1">UCI <span className="font-mono">{c.uci}</span> · risk <Chip tone={RISK_TONE[c.risk]}>{c.risk}</Chip></div>
+      {c.pv[1] && (
+        <div className="mt-1"><span className="text-bad">Most dangerous reply:</span> <b><MvAt fen={fen} moves={c.pv} i={1} /></b> → {formatScore(c.score)}
+          {c.tactics.filter((t) => t.ply === 1 && t.kind !== 'check').slice(0, 2).map((t) => <span key={t.kind + t.text} className="ml-1"><Chip tone="warn" title={GLOSSARY[t.kind]}>{t.kind}</Chip></span>)}
+          <span className="text-ink-500"> (the engine's best answer for the opponent)</span>
+        </div>
+      )}
       {c.tactical.length > 0 && <div className="mt-1"><span className="text-good">Tactical:</span> {c.tactical.join('; ')}</div>}
       {c.positional.length > 0 && <div><span className="text-warn">Positional (estimated):</span> {c.positional.join('; ')}</div>}
       {c.rank > 1 && <div className="mt-1 text-ink-400">{whyWorse(best, c)}</div>}
-      <div className="mt-1"><Btn onClick={() => tryMove(c.uci)}>Play {c.san}</Btn></div>
+      <div className="mt-1"><Btn onClick={() => tryMove(c.uci)}>Play <Mv fen={fen} move={c.uci} color={false} /></Btn></div>
     </div>
   );
+}
+
+function DetailLine({ fen, pv }: { fen: string; pv: string[] }) {
+  const words = useWords();
+  return <div className={`text-ink-300 ${words ? '' : 'font-mono'}`}><MvLine fen={fen} moves={pv} max={words ? 6 : 10} /></div>;
 }

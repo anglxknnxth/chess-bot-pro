@@ -45,6 +45,9 @@ export async function findThreats(fen: string, current: Score, depth: number, si
   if (!nf) return { fen, threats: [], zugzwang: false, skipped: 'You are in check: answer the check first.' };
   const mover = fen.split(' ')[1] as Side;
   const opp: Side = mover === 'w' ? 'b' : 'w';
+  // With a forced mate on the board, "what if I passed" gains are meaningless (and huge).
+  const mine = forSide(current, mover);
+  if (mine.mate !== undefined && mine.mate > 0) return { fen, threats: [], zugzwang: false, skipped: 'You have a forced mate, so their threats do not matter.' };
   const snap = await analyzeFen(nf, 3, depth, signal, 40);
   if (signal?.aborted || !snap.lines.length) return { fen, threats: [], zugzwang: false };
   const nowForOpp = asCp(forSide(current, opp), 3000);

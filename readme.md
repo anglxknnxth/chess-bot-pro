@@ -32,14 +32,19 @@ Other scripts: `npm run build` (type check + production build to `dist/`), `npm 
 | Live eval bar (White's view, mate and draw marks), best move card, top 3/5/10 moves, compare two moves | Analyze |
 | Threat radar, tactics scanner, hanging pieces, poisoned captures, counterattacks | Analyze |
 | Practical line: how an Aggressive / Defensive / Tactical / Beginner / Random opponent would likely reply (kept apart from the engine line) | Analyze |
-| King danger, material and exchanges, positional map, opening name and traps, endgame advice, lichess tablebase and explorer | Analyze |
+| King danger, position profile (White vs Black on material, king safety, mobility, activity, pawns, space, loose pieces), positional map, opening name and traps, endgame advice with triangulation ideas, lichess tablebase and explorer | Analyze |
+| Best defense against the main threat, and the most dangerous reply to each candidate | Analyze (Threat radar, top moves) |
+| ✓ Verified: a second engine search double-checks the best move | Best move card |
+| Moves in plain words ("White knight to f3" instead of "Nf3"), on or off | Aa Words button, key W |
 | Move safety check before a move is played (Blunder, Mistake, Inaccuracy, Brilliant…) | Analyze, "Confirm moves" |
 | Future simulator: branch lines several moves ahead and compare them | Analyze |
 | Smart thinking indicator and engine diagnostics | Hover "AI is analyzing" in the status strip |
 | Save game: downloads a .pgn, then analyzes it in Review. After a review the file also carries evals and move labels. Open game loads a .pgn and analyzes it | 💾 / 📂 in the top bar |
 | Play vs Bot with clocks, six opponent styles, levels, hints, time advice | Play vs Bot |
 | Game review: accuracy, ACPL, move classes, phases, turning points, eval graph (click to jump) | Review |
+| Train: your own Mistakes and Blunders become puzzles, checked by the engine, with spaced repetition, weaknesses and progress | Train |
 | Opening repertoire: save PGN lines, see where a game leaves your prep | Repertoire |
+| Move sounds, keyboard shortcuts (press ?) | ⚙ Settings → Learning, ? in the top bar |
 
 ### Rules the app keeps
 
@@ -50,6 +55,18 @@ Other scripts: `npm run build` (type check + production build to `dist/`), `npm 
 ### Best move for the side at the bottom
 
 With this setting on (default), recommendations are for the side at the bottom of the board. When the side at the top is to move, the card shows their best move (red arrow) and your best reply (green arrow). If the turn is wrong, for example after loading a screenshot, press "Switch turn".
+
+## Train
+
+Every game you review (Review, Save game, Open game, and every finished game against the bot) saves your Mistakes, Blunders and missed wins as puzzles. "You" is the side you played against the bot, the side named "You" in a PGN, or else the side at the bottom.
+
+- Find the best move. The engine checks the answer: the saved best move, or any move within 3% win chance of it, counts.
+- Hint shows the theme first, then the piece to move. Show answer plays the line on the board.
+- Spaced repetition: wrong comes back in 10 minutes, right in 1 day, then 3 days. Three right in a row and it is learned.
+- Themes (Missed fork, Hung a piece, Ignored a threat, Allowed a fork, King safety…) are rules of thumb and marked Estimated.
+- Explanations follow your level (Beginner, Club, Advanced; Auto from your accuracy). The Coach uses the same level.
+
+Your puzzles and progress stay in this browser (IndexedDB). Settings → Learning can clear them.
 
 ## Fast analysis
 
@@ -69,9 +86,10 @@ Everything fits the window, with no scroll bars and no tabs. Small panels are su
 
 ```
 client/src/
-  engine/     Stockfish workers, adaptive controller, cache, hardware defaults
-  analysis/   threats, tactics, SEE, positional, king danger, endgame, openings, review, opponents
-  game/       move tree, game state, Play vs Bot, review, repertoire
+  engine/     Stockfish workers, adaptive controller, cache, hardware defaults, verify (second search)
+  analysis/   threats, tactics, SEE, positional, profile, king danger, endgame, openings, review, opponents, notation (moves in words)
+  game/       move tree, game state, Play vs Bot, review, repertoire, save/open game
+  learn/      saved mistakes, themes, Train puzzles and spaced repetition
   ui/         panels and the board
 server/       optional Claude API (image → FEN, coach), coachPrompt.md
 scripts/      copyEngine.mjs, buildOpenings.mjs

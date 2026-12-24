@@ -32,7 +32,7 @@ function build(entries: RepEntry[]) {
   return book;
 }
 
-export function splitGames(text: string): string[] {
+function splitGames(text: string): string[] {
   return text.split(/\n\s*\n(?=\s*\[)/).map((g) => g.trim()).filter(Boolean);
 }
 

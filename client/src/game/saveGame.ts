@@ -23,7 +23,7 @@ function resultOf(): string {
   return '*';
 }
 
-export function buildPgn(): { pgn: string; analyzed: boolean } {
+function buildPgn(): { pgn: string; analyzed: boolean } {
   const { tree } = game.get();
   const p = play.get();
   const headers: Record<string, string> = { Result: resultOf() };
@@ -77,6 +77,10 @@ function fileName(analyzed: boolean) {
 
 /** Downloads the game. Unless a bot game is still going, it then opens Game Review and analyzes it. */
 export function saveGame() {
+  if (game.get().mode === 'train') {
+    toast('Leave Train first: your game is set aside while you practice.', 'info');
+    return;
+  }
   const { tree } = game.get();
   if (mainlineFrom(tree, tree.root).length < 2) {
     toast('No moves to save yet', 'warn');

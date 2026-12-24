@@ -10,6 +10,8 @@ import { reviewState } from '../game/reviewState';
 import { CLASS_STYLE, type MoveClass } from '../analysis/classify';
 import { winPercent, formatScore, type Score } from '../engine/score';
 import { Card, Empty } from './kit';
+import { moveText } from '../analysis/notation';
+import { useWords } from './moveText';
 
 const W = 800, H = 110, PAD = 6;
 
@@ -19,12 +21,13 @@ export function EvalGraph({ tall = false, mini = false }: { tall?: boolean; mini
   const hist = useStore(evalHistory);
   const rv = useStore(reviewState);
   const [hover, setHover] = useState<number | null>(null);
+  const words = useWords();
   const pts = useMemo(() => {
     // Main line, but follow the current side line if we are in one.
     const path = pathTo(g.tree, g.current);
     const line = [...path, ...mainlineFrom(g.tree, g.current).slice(1)];
     const marks = new Map<number, MoveClass>();
-    rv.review?.moves.forEach((m) => marks.set(m.nodeId, m.cls));
+    rv.review?.moves.forEach((m) => g.tree.nodes[m.nodeId]?.uci === m.uci && g.tree.nodes[m.nodeId].ply === m.ply && marks.set(m.nodeId, m.cls));
     return line.map((id) => {
       const n = g.tree.nodes[id];
       const s: Score | undefined = hist.map.get(posKey(n.fen));
@@ -53,7 +56,7 @@ export function EvalGraph({ tall = false, mini = false }: { tall?: boolean; mini
   const hp = hover !== null ? pts[hover] : null;
   return (
     <Wrap mini={mini}>
-      {pts.length < 2 || known < 1 ? (mini ? <div className="flex h-[38px] items-center px-2 text-[11.5px] text-ink-500">Evaluation graph: play or load moves</div> : <Empty>Play or load moves. Each analyzed position adds a point.</Empty>) : (
+      {pts.length < 2 || known < 1 ? (mini ? <div className="relative h-[38px]" title="Evaluation graph: each analyzed move adds a point"><div className="absolute inset-x-2 top-1/2 h-px bg-ink-700" /></div> : <Empty>Play or load moves. Each analyzed position adds a point.</Empty>) : (
         <div className="relative">
           <svg viewBox={`0 0 ${W} ${H}`} style={{ height: hpx }} className="w-full cursor-pointer" preserveAspectRatio="none" onMouseMove={onMove} onMouseLeave={() => setHover(null)} onClick={(e) => goto(pts[indexAt(e)].id)}>
             <defs>
@@ -75,7 +78,7 @@ export function EvalGraph({ tall = false, mini = false }: { tall?: boolean; mini
           ) : null)}
           {hp && (
             <div className="pointer-events-none absolute top-1 rounded-md border border-ink-700 bg-ink-900/95 px-2 py-1 text-[12px] shadow-lg" style={{ left: `min(calc(${(x(hover!) / W) * 100}% + 8px), calc(100% - 150px))` }}>
-              <div className="font-semibold">{hp.n.san ? `${Math.ceil(hp.n.ply / 2)}${hp.n.ply % 2 ? '.' : '…'} ${hp.n.san}` : 'Start'}</div>
+              <div className="font-semibold">{hp.n.san ? `${Math.ceil(hp.n.ply / 2)}${hp.n.ply % 2 ? '.' : '…'} ${hp.n.parent !== null ? moveText(g.tree.nodes[hp.n.parent].fen, hp.n.uci, words) : hp.n.san}` : 'Start'}</div>
               <div className="font-mono text-ink-300">{hp.s ? formatScore(hp.s) : 'not analyzed'}{hp.cls ? ` · ${hp.cls}` : ''}</div>
             </div>
           )}

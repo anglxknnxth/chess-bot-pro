@@ -37,7 +37,7 @@ export function newTree(fen = START_FEN, headers: Record<string, string> = {}): 
   };
 }
 
-export function moveToUci(m: { from: string; to: string; promotion?: string }) {
+function moveToUci(m: { from: string; to: string; promotion?: string }) {
   return m.from + m.to + (m.promotion ?? '');
 }
 
@@ -96,10 +96,6 @@ export function mainlineFrom(tree: Tree, id: number): number[] {
 }
 
 /** History FENs for a node (needed for repetition checks). */
-export function historyFens(tree: Tree, id: number) {
-  return pathTo(tree, id).map((n) => tree.nodes[n].fen);
-}
-
 /** A chess.js board at a node, with the real move history (repetition works). */
 export function chessAt(tree: Tree, id: number): Chess {
   const path = pathTo(tree, id);
@@ -198,7 +194,3 @@ function today() {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function moveLabel(n: GameNode) {
-  const num = Math.ceil(n.ply / 2);
-  return n.ply % 2 === 1 ? `${num}. ${n.san}` : `${num}… ${n.san}`;
-}

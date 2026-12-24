@@ -25,13 +25,14 @@ export interface BoardProps {
 }
 
 /** Shapes name a brush by its property name here (chessground looks up drawable.brushes[shape.brush]). */
-export const BRUSHES = {
+const BRUSHES = {
   bst: { key: 'bst', color: '#15a24a', opacity: 0.85, lineWidth: 13 },
   snd: { key: 'snd', color: '#2f7dff', opacity: 0.7, lineWidth: 10 },
   thd: { key: 'thd', color: '#8c8c8c', opacity: 0.6, lineWidth: 8 },
   thr: { key: 'thr', color: '#e8352a', opacity: 0.75, lineWidth: 9 },
   pnd: { key: 'pnd', color: '#f0b400', opacity: 0.85, lineWidth: 11 },
   prd: { key: 'prd', color: '#c45cff', opacity: 0.6, lineWidth: 8 },
+  hov: { key: 'hov', color: '#f5d76e', opacity: 0.9, lineWidth: 10 },
 };
 
 function destsOf(fen: string): Map<Key, Key[]> {
@@ -107,7 +108,7 @@ export function Board(p: BoardProps) {
   }, [p.fen, p.orientation, p.movable, p.lastMove?.[0], p.lastMove?.[1], p.coordinates, p.highlights, p.resync]);
 
   // Only touch chessground when the arrows really changed.
-  const shapeKey = (p.shapes ?? []).map((s) => `${s.orig}${s.dest ?? ''}${s.brush ?? ''}`).join(',');
+  const shapeKey = (p.shapes ?? []).map((s) => `${s.orig}${s.dest ?? ''}${s.brush ?? ''}${s.piece?.role ?? ''}${s.label?.text ?? ''}`).join(',');
   useEffect(() => {
     api.current?.setAutoShapes(p.shapes ?? []);
   }, [shapeKey]); // eslint-disable-line react-hooks/exhaustive-deps

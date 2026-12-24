@@ -12,6 +12,8 @@ import { formatScore } from '../engine/score';
 import { Board } from '../analysis/board';
 import { useCurrent } from './hooks';
 import { Card, Btn, MiniBoard, Empty, Tile } from './kit';
+import { MvLine, useWords } from './moveText';
+import { lineText } from '../analysis/notation';
 
 export function Simulator({ compact = false }: { compact?: boolean } = {}) {
   const g = useStore(game);
@@ -19,6 +21,7 @@ export function Simulator({ compact = false }: { compact?: boolean } = {}) {
   const [moves, setMoves] = useState(3);
   const [opp, setOpp] = useState<Profile>('perfect');
   const [busy, setBusy] = useState(false);
+  const words = useWords();
   const [, bump] = useState(0);
   const root = g.simRoot ?? null;
 
@@ -107,7 +110,7 @@ export function Simulator({ compact = false }: { compact?: boolean } = {}) {
             return (
               <div key={id} className={`flex items-center gap-2 rounded px-1 ${id === node.id ? 'bg-ink-800' : ''}`}>
                 <input type="checkbox" checked={cmp.includes(id)} onChange={() => setCmp((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id].slice(-3)))} />
-                <button className="flex-1 truncate text-left font-mono hover:underline" onClick={() => goto(id)}>{lineTo(id).join(' ') || '(start)'}</button>
+                <button className={`flex-1 truncate text-left hover:underline ${words ? '' : 'font-mono'}`} onClick={() => goto(id)} title={lineText(rootNode.fen, lineTo(id), !words)}>{lineTo(id).length ? <MvLine fen={rootNode.fen} moves={lineTo(id)} max={words ? 3 : 12} /> : '(start)'}</button>
                 <span className="font-mono">{s ? formatScore(s) : '…'}</span>
                 <span className="text-ink-500">mat {b.material('w') - b.material('b') >= 0 ? '+' : ''}{b.material('w') - b.material('b')}</span>
               </div>
@@ -122,7 +125,7 @@ export function Simulator({ compact = false }: { compact?: boolean } = {}) {
                   <button key={id} onClick={() => goto(id)} className="text-left">
                     <MiniBoard fen={n.fen} flip={g.orientation === 'black'} size={150} />
                     <div className="mt-1 font-mono text-[12px]">{s ? formatScore(s) : 'not analyzed'}</div>
-                    <div className="max-w-[150px] truncate text-[11px] text-ink-500">{lineTo(id).join(' ')}</div>
+                    <div className="max-w-[150px] truncate text-[11px] text-ink-500" title={lineText(rootNode!.fen, lineTo(id), true)}>{lineText(rootNode!.fen, lineTo(id), words)}</div>
                   </button>
                 );
               })}

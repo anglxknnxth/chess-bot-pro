@@ -3,6 +3,8 @@ import { Chess } from 'chess.js';
 import { createStore } from '../lib/store';
 import { game, commit, newGameFrom, setMode, currentNode } from './state';
 import { chessAt } from './tree';
+import { startReview } from './reviewState';
+import { playSound } from '../lib/sound';
 import { analyzeFen } from '../analysis/moveCheck';
 import { predict, sample, botStrength, type Profile } from '../analysis/opponents';
 
@@ -98,6 +100,9 @@ function finish(result: string) {
   ticker = null;
   botAbort?.abort();
   ponderAbort?.abort();
+  playSound('end');
+  // Review the finished game quietly, so your mistakes turn into Train puzzles.
+  if (game.get().tree.nodes[game.get().current].ply >= 2) void startReview({ side: play.get().userColor });
 }
 
 function checkEnd(): boolean {

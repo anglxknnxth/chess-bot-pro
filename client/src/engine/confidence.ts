@@ -9,16 +9,23 @@ export interface ConfidenceInfo {
   text: string;
 }
 
-export function confidence(snap: Snapshot | null | undefined): ConfidenceInfo {
-  if (!snap || !snap.lines.length) return { level: 'Waiting', stableFor: 0, text: 'Engine is starting on this position.' };
-  const best = snap.lines[0].pv[0];
-  let stableFor = 0;
+/** For how many depths in a row (counting down from the deepest) the best move has stayed the same. */
+export function stableDepths(snap: Snapshot | null | undefined): number {
+  const best = snap?.lines[0]?.pv[0];
+  if (!snap || !best) return 0;
+  let n = 0;
   for (let d = snap.depth; d > 0; d--) {
     const m = snap.bestByDepth[d];
     if (m === undefined) continue;
     if (m !== best) break;
-    stableFor++;
+    n++;
   }
+  return n;
+}
+
+export function confidence(snap: Snapshot | null | undefined): ConfidenceInfo {
+  if (!snap || !snap.lines.length) return { level: 'Waiting', stableFor: 0, text: 'Engine is starting on this position.' };
+  const stableFor = stableDepths(snap);
   const depth = snap.depth;
   let level: Confidence = depth < 12 ? 'Preliminary' : depth < 20 ? 'Developing' : 'Solid';
   if (depth >= 16 && stableFor >= 5) level = 'Stable';

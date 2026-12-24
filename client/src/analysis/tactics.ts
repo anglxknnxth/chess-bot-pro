@@ -19,6 +19,31 @@ export interface Tactic {
   side: Color;
 }
 
+/** One-line meaning of each tactic, for tooltips and beginner explanations. */
+export const GLOSSARY: Record<TacticKind, string> = {
+  mate: 'Checkmate: the king is attacked and cannot escape.',
+  'smothered mate': 'Smothered mate: a knight mates a king boxed in by its own pieces.',
+  'back-rank mate': 'Back-rank mate: a rook or queen mates a king stuck behind its own pawns.',
+  check: 'Check: the king is attacked and must respond.',
+  'double check': 'Double check: two pieces give check at once, so the king must move.',
+  'discovered check': 'Discovered check: one piece moves away and uncovers a check from another.',
+  fork: 'Fork: one piece attacks two or more targets at once.',
+  pin: 'Pin: a piece cannot move without exposing a more valuable piece behind it.',
+  skewer: 'Skewer: a valuable piece is attacked and, when it moves, the piece behind it falls.',
+  'discovered attack': 'Discovered attack: moving one piece uncovers an attack by another.',
+  'double attack': 'Double attack: one move creates two threats at the same time.',
+  'winning capture': 'Winning capture: a piece can be taken for free or for less than it is worth.',
+  sacrifice: 'Sacrifice: giving up material on purpose for an attack or a bigger gain.',
+  promotion: 'Promotion: a pawn reaches the last rank and becomes a queen (or another piece).',
+  'trapped piece': 'Trapped piece: a piece has no safe square and can be won.',
+  'queen trap': 'Queen trap: the queen has no safe square and can be won.',
+  zwischenzug: 'In-between move: a forcing move played first, before the expected reply.',
+  deflection: 'Deflection: forcing a defender away from the piece or square it guards.',
+  decoy: 'Decoy: luring a piece onto a bad square, often with a sacrifice.',
+  'removing the defender': 'Removing the defender: capturing or chasing away the piece that guards a target.',
+  threat: 'Threat: the move threatens to win material or give mate next.',
+};
+
 const SEE_V: Record<Role, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 
 /** Tactics created by one move. `chessAfter` must be the position after the move (for mate checks). */
@@ -123,6 +148,9 @@ export function tagMove(before: Board, uci: string, chessAfter?: Chess): Tactic[
       if (!q || q.color !== o || q.role === 'k' || q.role === 'p' || VALUE[q.role] < 3) continue;
       if (after.threatOn(t).gain <= 0) continue;
       const escapes = chessAfter.moves({ square: sqName(t) as never, verbose: true });
+      // A piece still at home, merely boxed in by its own pieces (a rook on a1), is attacked, not trapped.
+      const enemyHalf = o === 'w' ? rankOf(t) >= 4 : rankOf(t) <= 3;
+      if (!escapes.length && !enemyHalf) continue;
       const safe = escapes.some((m) => {
         const b2 = after.play(m.from + m.to + (m.promotion ?? ''));
         return b2.threatOn(sqIndex(m.to)).gain < VALUE[q.role] - (m.captured ? VALUE[m.captured as Role] : 0) || b2.threatOn(sqIndex(m.to)).gain <= 0;

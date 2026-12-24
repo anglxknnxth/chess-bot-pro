@@ -15,9 +15,12 @@ export interface PoolInfo {
   liveInitMs: number;
   helperInitMs: number;
   restarts: number;
+  /** Threads used by the live engine. */
+  threads: number;
 }
 
 export const poolInfo = createStore<PoolInfo>({
+  threads: 1,
   live: 'loading',
   helper: 'loading',
   name: '',
@@ -90,7 +93,7 @@ export function buildEngines() {
   // The helper stays on the small Lite net: it loads fast and is still far above human level.
   const helperFile = poolInfo.get().isolated ? 'stockfish-19-lite.js' : 'stockfish-19-lite-single.js';
   helper = make(helperFile, 1, 32);
-  poolInfo.set({ live: 'loading', helper: 'loading', build: file.replace('.js', ''), note, error: '' });
+  poolInfo.set({ live: 'loading', helper: 'loading', build: file.replace('.js', ''), note, error: '', threads });
   live.onState((st) => {
     if (gen !== generation) return;
     poolInfo.set({ live: st, name: live?.name ?? '', error: st === 'error' ? live?.error ?? '' : '', liveInitMs: live?.initMs ?? 0 });

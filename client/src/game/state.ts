@@ -7,8 +7,9 @@ import { type Tree, newTree, addMove, loadPgn, START_FEN, chessAt, promoteVariat
 import { checkMove, type MoveCheck } from '../analysis/moveCheck';
 import { live } from '../engine/controller';
 import { insights } from '../analysis/insights';
+import { recordMoveCheck } from '../learn/mistakes';
 
-export type Mode = 'analyze' | 'play' | 'review' | 'repertoire';
+export type Mode = 'analyze' | 'play' | 'review' | 'train' | 'repertoire';
 
 export interface Pending {
   uci: string;
@@ -118,6 +119,11 @@ export function commit(uci: string, mark?: MoveCheck): number | null {
   const r = addMove(s.tree, s.current, uci);
   if (!r) return null;
   game.set({ tree: r.tree, current: r.id, pending: null, marks: mark ? { ...s.marks, [r.id]: mark } : s.marks });
+  // A Mistake or Blunder you accepted in Analyze (your side = the bottom side) becomes a Train puzzle.
+  if (mark && s.mode === 'analyze') {
+    const fen = s.tree.nodes[s.current].fen;
+    if (fen.split(' ')[1] === bottomColor(s.orientation)) recordMoveCheck(fen, mark);
+  }
   return r.id;
 }
 

@@ -8,25 +8,30 @@ import { saveGame, openGameFile } from '../game/saveGame';
 import { play, stopGame } from '../game/play';
 import { Btn, Modal } from './kit';
 import { SettingsModal } from './settingsModal';
+import { learn } from '../learn/mistakes';
+import { isDue } from '../learn/trainer';
+import { toggleHelp } from './shortcutsHelp';
 import { SetupEditor } from './setupEditor';
 
 const MODES: { id: Mode; label: string }[] = [
   { id: 'analyze', label: 'Analyze' },
   { id: 'play', label: 'Play vs Bot' },
   { id: 'review', label: 'Review' },
+  { id: 'train', label: 'Train' },
   { id: 'repertoire', label: 'Repertoire' },
 ];
 
 export function TopBar() {
   const info = useStore(poolInfo);
   const g = useStore(game);
+  const due = useStore(learn, (s) => s.mistakes.filter((m) => isDue(m)).length);
   const fen = g.tree.nodes[g.current].fen;
   const [fenText, setFenText] = useState(fen);
   const [err, setErr] = useState('');
   const [modal, setModal] = useState<'' | 'pgn' | 'image' | 'settings'>('');
   useEffect(() => setFenText(fen), [fen]);
   const engineChip = info.live === 'ready'
-    ? <span className="rounded-full bg-[#1d3a2a] px-2.5 py-1 text-[12px] text-good" title={info.note || info.name}>● Engine ready · {info.name.replace('Stockfish', 'SF').slice(0, 22) || info.build}</span>
+    ? <span className="whitespace-nowrap rounded-full bg-[#1d3a2a] px-2.5 py-1 text-[12px] text-good" title={`${info.name}${info.note ? `. ${info.note}` : ''}`}>● Stockfish 19 · {info.build.includes('lite') ? 'Lite' : 'Full'} · {info.threads} thread{info.threads === 1 ? '' : 's'}</span>
     : info.live === 'loading'
       ? <span className="rounded-full bg-[#3a3220] px-2.5 py-1 text-[12px] text-warn">◌ Engine loading…</span>
       : <span className="flex items-center gap-2 rounded-full bg-[#45201d] px-2.5 py-1 text-[12px] text-bad" title={info.error}>✕ Engine error <button className="underline" onClick={retryEngines}>Retry</button></span>;
@@ -46,7 +51,7 @@ export function TopBar() {
       {engineChip}
       <nav className="flex shrink-0 gap-0.5">
         {MODES.map((m) => (
-          <button key={m.id} onClick={() => changeMode(m.id)} className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] ${g.mode === m.id ? 'bg-ink-800 text-white' : 'text-ink-400 hover:text-ink-100'}`}>{m.label}</button>
+          <button key={m.id} onClick={() => changeMode(m.id)} className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] ${g.mode === m.id ? 'bg-ink-800 text-white' : 'text-ink-400 hover:text-ink-100'}`} title={m.id === 'train' ? `Practice your own mistakes${due ? ` (${due} due)` : ''}` : undefined}>{m.label}{m.id === 'train' && due > 0 && <span className="ml-1 rounded-full bg-warn px-1.5 text-[10.5px] font-bold text-ink-950">{due}</span>}</button>
         ))}
       </nav>
       <div className="flex min-w-0 flex-1 items-center gap-1.5 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>label]:shrink-0">
@@ -58,6 +63,7 @@ export function TopBar() {
         <Btn onClick={() => setModal('pgn')} title="Import or export PGN text">PGN</Btn>
         <Btn onClick={() => setModal('image')} title="Read a board from a screenshot">📷<span className="hidden min-[1400px]:inline"> Image</span></Btn>
         <Btn onClick={() => game.set({ setupOpen: true })} title="Set up any position">✎<span className="hidden min-[1400px]:inline"> Edit board</span></Btn>
+        <Btn onClick={toggleHelp} title="Keyboard shortcuts (?)">?</Btn>
         <Btn onClick={() => setModal('settings')} title="Settings">⚙</Btn>
       </div>
       

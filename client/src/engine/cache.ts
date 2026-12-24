@@ -26,19 +26,22 @@ function key(fen: string, multipv: number) {
   return `${posKey(fen)}|${multipv}`;
 }
 
-/** Deepest cached result with at least `multipv` lines. */
+/**
+ * Deepest fresh result searched with at least `multipv` lines (it may hold fewer lines only when
+ * the position has fewer legal moves). Old entries are dropped on the way.
+ */
 export function cached(fen: string, multipv: number): CachedSnapshot | undefined {
   cacheStats.lookups++;
   let best: CachedSnapshot | undefined;
-  for (const m of [multipv, 10, 5, 3, 1]) {
+  for (const m of new Set([multipv, 10, 5, 3, 1])) {
     if (m < multipv) continue;
-    const s = mem.get(key(fen, m));
+    const k = key(fen, m);
+    const s = mem.get(k);
     if (!s) continue;
     if (Date.now() - s.savedAt > MAX_AGE) {
-      mem.delete(key(fen, m));
+      mem.delete(k);
       continue;
     }
-    if (s.lines.length < Math.min(multipv, s.lines.length)) continue;
     if (!best || s.depth > best.depth) best = s;
   }
   if (!best) return undefined;

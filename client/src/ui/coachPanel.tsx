@@ -11,6 +11,7 @@ import { kingDanger } from '../analysis/kingDanger';
 import { vulnerabilities } from '../analysis/hanging';
 import { pathTo } from '../game/tree';
 import { useCurrent, useLive, useCandidates, useOpponentTurn } from './hooks';
+import { learn, skillLevel, weaknesses } from '../learn/mistakes';
 import { Card, Btn, Empty, Tile } from './kit';
 
 const coach = createStore({ text: '', busy: false, err: '', forFen: '' });
@@ -35,6 +36,7 @@ export function CoachPanel({ compact = false }: { compact?: boolean } = {}) {
     const lines = [
       `FEN: ${fen}`,
       `Side to move: ${turn === 'w' ? 'White' : 'Black'}`,
+      `Player level: ${skillLevel()}${weaknesses(learn.get().mistakes, 3).length ? ` (recurring weaknesses: ${weaknesses(learn.get().mistakes, 3).map((w) => w.theme).join(', ')})` : ''}`,
       `The user plays ${opp.bottomName} (bottom of the board).${opp.active ? ` It is the opponent's turn: explain ${opp.topName}'s most likely best move and ${opp.bottomName}'s best reply (the second move of each PV).` : ''}`,
       `Moves so far: ${path.slice(1).map((id) => tree.nodes[id].san).join(' ') || '(none)'}`,
       opening ? `Opening: ${opening.eco} ${opening.name}${opening.inBook ? ' (in theory)' : ' (out of book)'}` : '',

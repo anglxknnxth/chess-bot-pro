@@ -12,6 +12,7 @@ import { createStore } from '../lib/store';
 import { settings } from '../lib/settings';
 import { staticSignals, decideMode, type ThinkMode, type StaticSignals, MODE_SCALE } from './complexity';
 import { type Score, asCp, forSide, type Side } from './score';
+import { stableDepths } from './confidence';
 import { analyzeFen } from '../analysis/moveCheck';
 
 export type LiveStatus = 'idle' | 'starting' | 'improving' | 'stable' | 'complete' | 'gameover' | 'error';
@@ -24,20 +25,17 @@ export interface LiveState {
   phase: 1 | 2 | 3 | 4;
   mode: ThinkMode;
   modeReasons: string[];
-  stableFor: number;
   elapsedMs: number;
   budgetMs: number;
-  targetDepth: number;
   multipv: number;
   fromCache: boolean;
   gameOver: string;
   firstResultMs: number;
-  deeper: boolean;
 }
 
 export const live = createStore<LiveState>({
-  requestId: 0, fen: '', snap: null, status: 'idle', phase: 1, mode: 'normal', modeReasons: [], stableFor: 0,
-  elapsedMs: 0, budgetMs: 0, targetDepth: 0, multipv: 1, fromCache: false, gameOver: '', firstResultMs: 0, deeper: false,
+  requestId: 0, fen: '', snap: null, status: 'idle', phase: 1, mode: 'normal', modeReasons: [],
+  elapsedMs: 0, budgetMs: 0, multipv: 1, fromCache: false, gameOver: '', firstResultMs: 0,
 });
 
 /** Evaluation history per position (White's view), for the graph. */
@@ -87,7 +85,11 @@ function budget(): [number, number] {
 
 export interface AnalyzeRequest { fen: string; ply: number; lastMoveTo?: string; prevFen?: string }
 
-export function analyzePosition(r: AnalyzeRequest) {
+let lastReq: AnalyzeRequest | null = null;
+
+/** Analyze a position (the board changed). Remembered, so an engine rebuild can restart it. */
+export function analyze(r: AnalyzeRequest) {
+  lastReq = r;
   stopCurrent();
   const id = ++nextId;
   const chess = new Chess(r.fen);
@@ -101,7 +103,7 @@ export function analyzePosition(r: AnalyzeRequest) {
     // For the graph only: the side to move is mated (or it is a draw).
     const score: Score = chess.isCheckmate() ? { cp: side === 'w' ? -10000 : 10000 } : { cp: 0 };
     cur = null;
-    live.set({ requestId: id, fen: r.fen, snap: null, status: 'gameover', gameOver: text, phase: 4, fromCache: false, elapsedMs: 0, stableFor: 0, modeReasons: [], firstResultMs: 0, deeper: false });
+    live.set({ requestId: id, fen: r.fen, snap: null, status: 'gameover', gameOver: text, phase: 4, fromCache: false, elapsedMs: 0, modeReasons: [], firstResultMs: 0 });
     recordEval(r.fen, score);
     return;
   }
@@ -113,14 +115,14 @@ export function analyzePosition(r: AnalyzeRequest) {
   const dec = decideMode(sig, fromCache, side, prevScore);
   live.set({
     requestId: id, fen: r.fen, snap: fromCache, status: fromCache ? 'improving' : 'starting', phase: 1, mode: dec.mode, modeReasons: dec.reasons,
-    stableFor: 0, elapsedMs: 0, budgetMs: budget()[1] * MODE_SCALE[dec.mode], targetDepth: settings.get().liveDepth, multipv,
-    fromCache: !!fromCache, gameOver: '', firstResultMs: 0, deeper: false,
+    elapsedMs: 0, budgetMs: budget()[1] * MODE_SCALE[dec.mode], multipv,
+    fromCache: !!fromCache, gameOver: '', firstResultMs: 0,
   });
   // A deep result from this same engine build is already final: show it and stop.
   const c = fromCache as (Snapshot & { build?: string }) | null;
   if (c && c.build === poolInfo.get().build && c.depth >= 20 && c.lines.length >= Math.min(multipv, sig.legal)) {
     cur.phase = 4;
-    live.set({ status: 'complete', phase: 4, stableFor: 5 });
+    live.set({ status: 'complete', phase: 4 });
     return;
   }
   startPhase(cur, 1);
@@ -167,19 +169,6 @@ function merged(r: Req): Snapshot | null {
   };
 }
 
-function stability(snap: Snapshot | null) {
-  if (!snap?.lines[0]) return { stableFor: 0, evalSteady: false };
-  const best = snap.lines[0].pv[0];
-  let stableFor = 0;
-  for (let d = snap.depth; d > 0; d--) {
-    const m = snap.bestByDepth[d];
-    if (m === undefined) continue;
-    if (m !== best) break;
-    stableFor++;
-  }
-  return { stableFor, evalSteady: stableFor >= 3 };
-}
-
 function schedulePublish(r: Req) {
   if (publishTimer) return;
   const wait = Math.max(0, 100 - (Date.now() - lastPublish));
@@ -195,10 +184,10 @@ function publish(r: Req) {
   if (!cur || cur.id !== r.id) return;
   lastPublish = Date.now();
   const snap = merged(r);
-  const { stableFor } = stability(snap);
+  const stableFor = stableDepths(snap);
   const st = live.get();
   const status: LiveStatus = r.phase === 4 ? 'complete' : !snap ? 'starting' : stableFor >= 4 ? 'stable' : 'improving';
-  live.set({ snap, stableFor, status, phase: r.phase === 1 && (snap?.depth ?? 0) >= 8 ? 2 : r.phase, elapsedMs: Date.now() - r.startAt, fromCache: st.fromCache && !r.p1 && !r.p3 });
+  live.set({ snap, status, phase: r.phase === 1 && (snap?.depth ?? 0) >= 8 ? 2 : r.phase, elapsedMs: Date.now() - r.startAt, fromCache: st.fromCache && !r.p1 && !r.p3 });
   if (snap?.lines[0] && snap.depth >= 10) recordEval(r.fen, snap.lines[0].score);
 }
 
@@ -212,7 +201,7 @@ function control(id: number) {
   const [minB, maxB] = budget();
   const minMs = minB * scale, maxMs = maxB * scale * (dec.extend ? 1.5 : 1);
   const runSnap = r.phase === 3 ? r.p3 : r.p1;
-  const { stableFor } = stability(runSnap ?? snap);
+  const stableFor = stableDepths(runSnap ?? snap);
   live.set({ mode: dec.mode, modeReasons: dec.reasons, budgetMs: maxMs, elapsedMs: elapsed });
   // Phase 1/2 → 3: best move has settled (or enough time passed), now look at alternatives.
   if (r.phase === 1 && r.multipv > 1 && r.sig.legal > 1) {
@@ -257,6 +246,9 @@ function finish(r: Req) {
   }
 }
 
+/** Depth for the helper search of the position after the best move (shared by pondering and verification). */
+export const followDepth = (liveDepth: number) => Math.min(18, Math.max(12, liveDepth - 2));
+
 /** Smart pondering: pre-analyze the position after the best move on the helper, into the cache only. */
 function ponder(r: Req, snap: Snapshot) {
   const s = settings.get();
@@ -271,7 +263,7 @@ function ponder(r: Req, snap: Snapshot) {
   }
   if (c.isGameOver()) return;
   r.ponder = new AbortController();
-  void analyzeFen(c.fen(), s.multipv, Math.min(18, Math.max(12, snap.depth - 2)), r.ponder.signal, 10).catch(() => {});
+  void analyzeFen(c.fen(), s.multipv, followDepth(snap.depth), r.ponder.signal, 10).catch(() => {});
 }
 
 function stopCurrent() {
@@ -289,7 +281,6 @@ export function analyzeDeeper() {
   const r = cur;
   if (!r) return;
   r.deeperFactor *= 4;
-  live.set({ deeper: true });
   if (r.phase === 4) {
     r.startAt = Date.now() - 1;
     r.ponder?.abort();
@@ -314,19 +305,9 @@ export function changeMultipv(n: number) {
   }
 }
 
-export function stopLive() {
-  stopCurrent();
-  live.set({ status: 'idle', snap: null });
-}
-
 /** Engine rebuilt (crash recovery or settings change): restart the current position. */
-let lastReq: AnalyzeRequest | null = null;
-export function analyze(r: AnalyzeRequest) {
-  lastReq = r;
-  analyzePosition(r);
-}
 onEnginesRebuilt(() => {
-  if (lastReq) setTimeout(() => lastReq && analyzePosition(lastReq), 0);
+  if (lastReq) setTimeout(() => lastReq && analyze(lastReq), 0);
 });
 
 /** The user started dragging or clicking a piece: free the CPU by stopping background pondering. */

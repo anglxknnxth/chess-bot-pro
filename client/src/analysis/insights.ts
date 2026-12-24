@@ -13,8 +13,9 @@ import type { Score } from '../engine/score';
 
 export interface Practical {
   afterMove: string; // our best move (SAN) the prediction starts from
+  afterFen: string; // position after it, where the predictions are
   predictions: Prediction[];
-  reply?: { san: string; score: Score; line: string[] }; // our best answer to their most likely move
+  reply?: { san: string; score: Score; line: string[]; fen: string }; // our best answer to their most likely move (line from `fen`)
 }
 
 export interface InsightState {
@@ -115,7 +116,7 @@ function runPractical(fen: string, best: string) {
     return;
   }
   if (chess.isGameOver()) {
-    insights.set({ practical: { afterMove: san, predictions: [] }, practicalBusy: false });
+    insights.set({ practical: { afterMove: san, afterFen: chess.fen(), predictions: [] }, practicalBusy: false });
     return;
   }
   const after = chess.fen();
@@ -134,10 +135,10 @@ function runPractical(fen: string, best: string) {
         if (signal?.aborted || insights.get().fen !== fen) return;
         if (r.lines[0]) {
           const line = uciLineToSan(c2.fen(), r.lines[0].pv.slice(0, 5));
-          reply = { san: line[0], score: r.lines[0].score, line };
+          reply = { san: line[0], score: r.lines[0].score, line, fen: c2.fen() };
         }
       }
     }
-    insights.set({ practical: { afterMove: san, predictions, reply }, practicalBusy: false });
+    insights.set({ practical: { afterMove: san, afterFen: after, predictions, reply }, practicalBusy: false });
   })().catch(() => insights.set({ practicalBusy: false }));
 }

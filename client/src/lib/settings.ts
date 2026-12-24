@@ -34,9 +34,16 @@ export interface Settings {
   blackBottom: boolean;
   /** Recommend moves for the side at the bottom; when the top side is to move, show their best move and your reply. */
   bestForBottom: boolean;
+  /** Show moves in plain words ("White knight to f3") instead of notation ("Nf3"). */
+  moveWords: boolean;
+  /** Explanation depth in Train and Coach: Auto follows your average accuracy. */
+  skillLevel: 'auto' | 'beginner' | 'club' | 'advanced';
+  sounds: boolean;
+  /** Re-check the best move with a second search when analysis completes. */
+  verifyBest: boolean;
 }
 
-export const defaultSettings: Settings = {
+const defaultSettings: Settings = {
   engine: 'lite',
   hwAuto: true,
   profile: 'balanced',
@@ -57,6 +64,10 @@ export const defaultSettings: Settings = {
   coordinates: true,
   blackBottom: false,
   bestForBottom: true,
+  moveWords: false,
+  skillLevel: 'auto',
+  sounds: true,
+  verifyBest: true,
 };
 
 export const settings = createStore<Settings>(defaultSettings);

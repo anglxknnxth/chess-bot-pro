@@ -37,6 +37,11 @@ export function winPercent(white: Score, side: Side = 'w'): number {
 }
 
 /** "+1.80", "-0.35", "M3", "-M2", "0.00". */
+/** Stockfish reports depth 245 once it has found a forced mate; show that as "mate found". */
+export function depthLabel(d: number | undefined): string {
+  return d === undefined ? '…' : d >= 100 ? 'max (mate found)' : String(d);
+}
+
 export function formatScore(s: Score | undefined): string {
   if (!s) return '…';
   if (s.mate !== undefined) return s.mate === 0 ? '#' : s.mate > 0 ? `M${s.mate}` : `-M${-s.mate}`;
@@ -69,6 +74,3 @@ export function verdict(s: Score | undefined): Verdict | 'Calculating…' | 'Whi
   return `${who} is winning` as Verdict;
 }
 
-export function sameScore(a?: Score, b?: Score): boolean {
-  return !!a && !!b && a.cp === b.cp && a.mate === b.mate;
-}

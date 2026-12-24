@@ -13,7 +13,7 @@ export type Online<T> = { status: 'ok'; data: T } | { status: 'skip'; reason: st
 
 const tbCache = new Map<string, Online<TbResult>>();
 
-export function pieceCount(fen: string) {
+function pieceCount(fen: string) {
   return fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').length;
 }
 

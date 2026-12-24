@@ -41,6 +41,7 @@ Use short markdown sections, in this order. Skip a section if the report has not
 
 ## Style
 
-- Write for a club player who wants to improve: clear, concrete, no filler.
+- Match the player level given in the report ("Player level"). Beginner: plain words, name each tactic and say in one sentence what it means, at most one short line of moves. Club: normal chess terms, short lines. Advanced: precise terms, longer lines, concrete evaluations. If no level is given, write for a club player.
+- Be clear and concrete, no filler.
 - Prefer short sentences and bullet points. About 150 to 300 words in total.
-- Answer in English.
+- Answer in English. Do not use em dashes: use commas, colons or periods.

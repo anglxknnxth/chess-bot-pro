@@ -11,14 +11,36 @@ import { insights } from '../analysis/insights';
 import { positional } from '../analysis/positional';
 import { vulnerabilities } from '../analysis/hanging';
 import { sqName, other, type Color } from '../analysis/board';
+import { forSide, type Score } from '../engine/score';
 import { CLASS_STYLE } from '../analysis/classify';
 import { type GameNode } from '../game/tree';
 import { Board } from './board';
 import { EvalBar } from './evalBar';
 import { EvalGraph } from './evalGraph';
+import { hoverMove, toggleWords, moveHover, useWords } from './moveText';
+import { moveStep } from '../analysis/notation';
 import { Btn, PieceIcon, FitPages } from './kit';
 import { useCurrent, useLive, useCandidates, useOpponentTurn } from './hooks';
+import { train, trainMove, hidesEngine, currentMistake } from '../learn/trainer';
 import { toast } from '../game/state';
+
+/** Short eval for an arrow label: +1.2, -0.4, M3. */
+function arrowScore(sc: Score): string {
+  if (sc.mate !== undefined) return `M${Math.abs(sc.mate)}`;
+  const v = (sc.cp ?? 0) / 100;
+  return `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+}
+
+/** How much worse a candidate is than the best, for the side to move. */
+function behind(best: Score, c: Score, side: Color): string {
+  const b = forSide(best, side), x = forSide(c, side);
+  if (x.mate !== undefined && x.mate > 0) return `M${x.mate}`;
+  if (b.mate !== undefined || x.mate !== undefined) return arrowScore(c);
+  const d = ((b.cp ?? 0) - (x.cp ?? 0)) / 100;
+  return d < 0.05 ? '=' : `−${d.toFixed(1)}`;
+}
+
+const ARROW_FILL = ['#15a24a', '#2f7dff', '#6b6b6b'];
 
 export function BoardArea() {
   const g = useStore(game);
@@ -34,10 +56,20 @@ export function BoardArea() {
   const cands = useCandidates();
   const { node, board, fen, turn } = useCurrent();
   const opp = useOpponentTurn();
-  const hideEngine = g.mode === 'play' && pl.active && !pl.hints;
+  const tr = useStore(train);
+  const inTrain = g.mode === 'train';
+  const hideEngine = (g.mode === 'play' && pl.active && !pl.hints) || (inTrain && hidesEngine(tr.status));
+  const hov = useStore(hoverMove);
 
   const shapes = useMemo<DrawShape[]>(() => {
     const out: DrawShape[] = [];
+    // A move hovered in any panel: its arrow, plus a ghost of the piece when it is from a later position.
+    if (hov.uci) {
+      const PIECE_ROLE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' } as const;
+      out.push({ orig: hov.uci.slice(0, 2) as Key, dest: hov.uci.slice(2, 4) as Key, brush: 'hov' });
+      if (hov.fen !== fen && hov.piece) out.push({ orig: hov.uci.slice(2, 4) as Key, piece: { role: PIECE_ROLE[hov.piece as keyof typeof PIECE_ROLE], color: hov.color === 'w' ? 'white' : 'black', scale: 0.7 } });
+      return out;
+    }
     if (g.pending) out.push({ orig: g.pending.uci.slice(0, 2) as Key, dest: g.pending.uci.slice(2, 4) as Key, brush: 'pnd' });
     if (hideEngine || g.pending) return out;
     // Top side to move with "best move for the bottom side" on: their best move in red, your reply in green.
@@ -48,15 +80,23 @@ export function BoardArea() {
       return out;
     }
     const brushes = ['bst', 'snd', 'thd'];
-    cands.slice(0, s.arrows).forEach((c, i) => out.push({ orig: c.from as Key, dest: c.to as Key, brush: brushes[Math.min(i, 2)] }));
+    // Labels: the best arrow shows its eval, the others how far behind the best they are.
+    const top = cands[0];
+    cands.slice(0, s.arrows).forEach((c, i) => out.push({ orig: c.from as Key, dest: c.to as Key, brush: brushes[Math.min(i, 2)], label: { text: i === 0 ? arrowScore(c.score) : behind(top.score, c.score, turn), fill: ARROW_FILL[Math.min(i, 2)] } }));
     if (s.showThreatArrows && ins.fen === fen && ins.threats) {
       for (const t of ins.threats.threats.slice(0, 2)) out.push({ orig: t.uci.slice(0, 2) as Key, dest: t.uci.slice(2, 4) as Key, brush: 'thr' });
     }
     return out;
-  }, [cands, s.arrows, s.showThreatArrows, ins.threats, ins.fen, fen, g.pending, hideEngine, opp.active, lv.snap]);
+  }, [cands, s.arrows, s.showThreatArrows, ins.threats, ins.fen, fen, g.pending, hideEngine, opp.active, lv.snap, hov, turn]);
 
   const highlights = useMemo(() => {
     const m = new Map<string, string>();
+    // Train hint 2: the square of the piece to move.
+    if (inTrain && tr.status === 'solving' && tr.hint >= 2) {
+      const mk = currentMistake();
+      if (mk) m.set(mk.bestUci.slice(0, 2), 'ov-hint');
+      return m;
+    }
     if (s.overlay === 'none' || hideEngine) return m;
     const opp = other(turn);
     if (s.overlay === 'threat') {
@@ -77,9 +117,14 @@ export function BoardArea() {
       }
     }
     return m;
-  }, [s.overlay, board, turn, hideEngine]);
+  }, [s.overlay, board, turn, hideEngine, inTrain, tr.status, tr.hint]);
 
-  const movable = g.pending ? 'none' : g.mode === 'play' && pl.active ? (pl.result ? 'none' : pl.userColor === turn ? (turn === 'w' ? 'white' : 'black') : 'none') : 'both';
+  const sideOf = (c: string) => (c === 'w' ? 'white' : 'black');
+  const movable = g.pending ? 'none'
+    : g.mode === 'play' && pl.active ? (pl.result ? 'none' : pl.userColor === turn ? sideOf(turn) : 'none')
+    : inTrain && tr.status === 'checking' ? 'none'
+    : inTrain && (tr.status === 'solving' || tr.status === 'wrong') ? (g.current === g.tree.root ? sideOf(turn) : 'none')
+    : 'both';
   const best = lv.snap?.lines[0];
   const isDraw = lv.status === 'gameover' && !lv.gameOver.includes('wins');
   // The board takes the height left in the column, but never so wide that the panels get squeezed.
@@ -101,27 +146,28 @@ export function BoardArea() {
     <div className="flex h-full min-h-0 flex-col gap-1.5" style={{ width: size + 36 }}>
       <div ref={region} className="flex min-h-0 flex-1 gap-2 overflow-hidden">
         <div className="relative shrink-0" style={{ height: size }}>
-          {hideEngine ? <div className="h-full w-7 rounded-md border border-ink-700 bg-ink-800" title="Hints are off during the game" /> : <EvalBar score={best?.score} orientation={g.orientation} draw={isDraw} gameOver={lv.status === 'gameover' ? lv.gameOver : undefined} wdl={best?.wdl} />}
+          {hideEngine ? <div className="h-full w-7 rounded-md border border-ink-700 bg-ink-800" title={inTrain ? 'Engine is hidden while you solve' : 'Hints are off during the game'} /> : <EvalBar score={best?.score} orientation={g.orientation} draw={isDraw} gameOver={lv.status === 'gameover' ? lv.gameOver : undefined} wdl={best?.wdl} />}
         </div>
         <div style={{ width: size, height: size }} className="relative shrink-0">
           <Board fen={fen} orientation={g.orientation} lastMove={node.from ? [node.from, node.to!] : undefined} movable={movable as never}
-            onMove={(u) => (g.mode === 'play' && pl.active ? play.get().userMove(u) : tryMove(u))} shapes={shapes} highlights={highlights} coordinates={s.coordinates} resync={g.resync} />
+            onMove={(u) => (g.mode === 'play' && pl.active ? play.get().userMove(u) : inTrain ? void trainMove(u) : tryMove(u))} shapes={shapes} highlights={highlights} coordinates={s.coordinates} resync={g.resync} />
           {g.pending?.status === 'checking' && <div className="pointer-events-none absolute left-2 top-2 rounded-lg bg-black/70 px-2 py-1 text-[12px] text-warn">Checking move safety…</div>}
         </div>
       </div>
       <Captured board={board} />
       {!hideEngine && <EvalGraph mini />}
-      <div className="flex shrink-0 flex-wrap gap-1 [&>button]:px-2 [&>button]:py-1 [&>button]:text-[12px]">
+      <div className="flex shrink-0 flex-wrap gap-1 [&>button]:px-[7px] [&>button]:py-1 [&>button]:text-[12px]">
         <Btn onClick={() => { newGameFrom(); toast('New game'); }} title="Restart from the start position">⟲</Btn>
         <Btn onClick={toStart} title="First move (↑)">⏮</Btn>
         <Btn onClick={undo} title="Undo / back (←)">◀</Btn>
         <Btn onClick={redo} title="Redo / forward (→)">▶</Btn>
         <Btn onClick={toEnd} title="Last move (↓)">⏭</Btn>
         <Btn onClick={flip} title="Flip board (F)">⇅</Btn>
-        <Btn onClick={() => { void navigator.clipboard.writeText(fen); toast('FEN copied'); }} title="Copy the current position (FEN)">⧉ FEN</Btn>
+        <Btn onClick={() => { void navigator.clipboard.writeText(fen); toast('FEN copied'); }} title="Copy the current position (FEN)">⧉</Btn>
         <Btn active={s.confirmMoves} onClick={() => settings.set({ confirmMoves: !s.confirmMoves })} title="Check every move before it is played">✓ Confirm</Btn>
         <Btn onClick={() => settings.set({ arrows: s.arrows >= 3 ? 0 : s.arrows + 1 })} title="Number of engine arrows">↗ {s.arrows}</Btn>
-        <Btn active={s.showThreatArrows} onClick={() => settings.set({ showThreatArrows: !s.showThreatArrows })} title="Show the opponent's threats as red arrows">Their ideas</Btn>
+        <Btn active={s.showThreatArrows} onClick={() => settings.set({ showThreatArrows: !s.showThreatArrows })} title="Show the opponent's ideas (threats) as red arrows">Ideas</Btn>
+        <Btn active={s.moveWords} onClick={toggleWords} title={s.moveWords ? 'Moves in words ("White knight to f3"). Click for notation ("Nf3"). Key: W' : 'Show moves in plain words ("White knight to f3") instead of "Nf3". Key: W'}>Aa Words</Btn>
       </div>
       <MoveList />
     </div>
@@ -141,23 +187,28 @@ function Captured({ board }: { board: ReturnType<typeof useCurrent>['board'] }) 
   );
 }
 
-export function MoveList() {
+function MoveList() {
   const g = useStore(game);
   const rv = useStore(reviewState);
+  const words = useWords();
   const tree = g.tree;
   const reviewMarks = useMemo(() => {
     const m = new Map<number, string>();
-    rv.review?.moves.forEach((x) => m.set(x.nodeId, x.cls));
+    // Only for the game that was reviewed (node ids repeat across games).
+    rv.review?.moves.forEach((x) => tree.nodes[x.nodeId]?.uci === x.uci && tree.nodes[x.nodeId].ply === x.ply && m.set(x.nodeId, x.cls));
     return m;
-  }, [rv.review]);
+  }, [rv.review, tree]);
   const moveBtn = (n: GameNode, showNum: boolean, depth = 0) => {
     const cls = reviewMarks.get(n.id) ?? g.marks[n.id]?.cls;
     const st = cls ? CLASS_STYLE[cls as keyof typeof CLASS_STYLE] : null;
     const num = n.ply % 2 === 1 ? `${Math.ceil(n.ply / 2)}. ` : showNum ? `${Math.ceil(n.ply / 2)}… ` : '';
+    const step = n.parent !== null ? moveStep(tree.nodes[n.parent].fen, n.uci!) : undefined;
+    const label = words && step ? step.short : n.san;
+    const hint = [step ? (words ? n.san : step.words) : '', cls ?? '', 'Right-click: delete from here'].filter(Boolean).join('. ');
     return (
       <button key={n.id} data-cur={g.current === n.id ? '' : undefined} onClick={() => goto(n.id)} onContextMenu={(e) => { e.preventDefault(); if (confirm(`Delete from ${n.san}?`)) removeFrom(n.id); }}
-        className={`h-6 rounded px-1 ${depth ? 'text-ink-300' : ''} ${g.current === n.id ? 'bg-[#2d3a52] text-white' : 'hover:bg-ink-800'}`} title={cls ? `${cls}. Right-click: delete from here` : 'Right-click: delete from here'}>
-        <span className="text-ink-500">{num}</span>{n.san}{st && <span className="ml-0.5 text-[10px] font-bold" style={{ color: st.color }}>{st.icon}</span>}
+        className={`h-6 rounded px-1 ${depth ? 'text-ink-300' : ''} ${g.current === n.id ? 'bg-[#2d3a52] text-white' : 'hover:bg-ink-800'}`} title={hint} {...(step ? moveHover(step) : {})}>
+        <span className="text-ink-500">{num}</span>{words && <span className={`mr-1 inline-block h-2 w-2 rounded-full border border-ink-500 ${n.ply % 2 === 1 ? 'bg-[#f0f0f0]' : 'bg-[#111]'}`} />}{label}{st && <span className="ml-0.5 text-[10px] font-bold" style={{ color: st.color }}>{st.icon}</span>}
       </button>
     );
   };
@@ -185,7 +236,7 @@ export function MoveList() {
   const items: ReactNode[] = [];
   renderLine(tree.root, items, 0);
   return (
-    <div className="shrink-0 rounded-xl border border-ink-800 bg-ink-900 px-2 py-1 font-mono text-[13px] leading-6">
+    <div className={`shrink-0 rounded-xl border border-ink-800 bg-ink-900 px-2 py-1 leading-6 ${words ? 'text-[12.5px]' : 'font-mono text-[13px]'}`}>
       {items.length ? (
         <FitPages className="h-[76px]" follow="[data-cur]" followKey={`${g.current}|${items.length}`}>
           <div className="flex flex-wrap items-center gap-x-0.5">{items}</div>

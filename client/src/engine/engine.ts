@@ -77,7 +77,7 @@ interface Pending {
   startedAt: number;
 }
 
-export function parseInfo(line: string, turn: Side): PvLine | null {
+function parseInfo(line: string, turn: Side): PvLine | null {
   if (!line.startsWith('info ') || !line.includes(' pv ') || !line.includes(' score ')) return null;
   if (line.includes(' lowerbound') || line.includes(' upperbound')) return null;
   const t = line.split(' ');
